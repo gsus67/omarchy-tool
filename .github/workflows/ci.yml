@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   schedule:
     - cron: "23 6 * * 1"
@@ -17,10 +18,11 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install test tools
-        run: pacman -Syu --noconfirm --needed bash jq python nodejs gawk sed coreutils findutils util-linux diffutils git shadow qt6-declarative
+        run: pacman -Syu --noconfirm --needed bash jq python nodejs gawk sed coreutils findutils util-linux diffutils git shadow qt6-declarative quickshell desktop-file-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       # As root the scripts ignore the test overrides on purpose, so the tests
       # run as a normal user with a home under /home, like on a real install.
       # The self-update test clones this checkout, so it needs a branch and a
@@ -33,7 +35,7 @@ jobs:
       - name: Unit, lifecycle, feedback and QML security checks
         run: runuser -u ci -- python -B -m unittest discover -s tests -v
       - name: Backend tests
-        run: runuser -u ci -- env HOME=/home/ci bash tests/run.sh
+        run: runuser -u ci -- env HOME=/home/ci OMARCHY_TOOL_REQUIRE_IPC=1 bash tests/run.sh
       - name: Locale tests
         run: runuser -u ci -- env HOME=/home/ci bash tests/i18n.sh
       - name: Plugin manifest
@@ -54,6 +56,47 @@ jobs:
       - name: Real Nautilus navigation and live cleanup in a private session
         run: runuser -u ci -- python -B tests/disk_tiles_integration.py
 
+  package:
+    name: Package (plain Arch)
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install build tools and the package's dependencies
+        run: pacman -Syu --noconfirm --needed base-devel git namcap bash jq quickshell polkit socat acl systemd hyprland python util-linux
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # makepkg refuses to run as root. Use the same checkout recipe as users.
+      - name: Build user
+        run: |
+          useradd -m builder
+          git config --system --add safe.directory '*'
+          chown -R builder: .
+      - name: Check the release tag matches the version
+        if: github.ref_type == 'tag'
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(jq -er .version manifest.json)"
+      - name: Build the package
+        working-directory: packaging
+        run: runuser -u builder -- makepkg --noconfirm
+      - name: Lint the package
+        shell: bash
+        working-directory: packaging
+        run: |
+          set -o pipefail
+          log=$(mktemp -d)
+          trap 'rm -rf -- "$log"' EXIT
+          namcap PKGBUILD ./*.pkg.tar.zst 2>&1 | tee "$log/namcap"
+          if grep -Eq '(^|[[:space:]])E:' "$log/namcap"; then exit 1; fi
+      - name: Install it and ask for its status
+        run: |
+          pacman -U --noconfirm packaging/*.pkg.tar.zst
+          runuser -u builder -- env HOME=/home/builder omarchy-tool status | jq -e '.platform == {omarchy: false, install: "package"}'
+      - name: Remove it and leave no tree behind
+        run: |
+          pacman -R --noconfirm omarchy-tool
+          test ! -e /usr/share/omarchy-tool
+
   shellcheck:
     name: ShellCheck
     runs-on: ubuntu-latest
@@ -62,7 +105,7 @@ jobs:
         with:
           persist-credentials: false
       - name: ShellCheck (errors)
-        run: shellcheck --severity=error --shell=bash bin/*.sh bin/omarchy-tool bin/exe-thumbnailer bin/modules/*.sh tests/*.sh
+        run: shellcheck --severity=error --shell=bash bin/*.sh bin/omarchy-tool bin/omarchy-tool-app bin/exe-thumbnailer bin/modules/*.sh tests/*.sh packaging/stage.sh packaging/PKGBUILD packaging/omarchy-tool.install
 
   codeql:
     name: CodeQL (${{ matrix.language }})

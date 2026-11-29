@@ -46,8 +46,7 @@ Column {
 
   component Note: Text {
     textFormat: Text.PlainText
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: root.width
@@ -55,8 +54,7 @@ Column {
 
   component Header: Text {
     textFormat: Text.PlainText
-    color: Qt.darker(root.fg, 1.4)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)

@@ -34,8 +34,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Activa o desactiva tus plugins instalados. Al desactivar un icono de la barra se recuerda su sitio y vuelve ahí al activarlo.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -44,8 +43,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Plugins instalados")
-    color: Qt.darker(root.fg, 1.4)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)
@@ -55,8 +53,7 @@ Column {
     textFormat: Text.PlainText
     visible: root.plugins.length === 0
     text: root.t("No hay otros plugins instalados.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -104,7 +101,6 @@ Column {
               textFormat: Text.PlainText
               text: modelData.name
               color: root.fg
-              font.family: Style.font.family
               font.pixelSize: Style.font.subtitle
               font.bold: true
               elide: Text.ElideRight
@@ -114,8 +110,7 @@ Column {
             Text {
               textFormat: Text.PlainText
               text: modelData.enabled ? root.t("Barra completa · en uso") : root.t("Barra completa · se elige con omarchy bar use")
-              color: Qt.darker(root.fg, 1.5)
-              font.family: Style.font.family
+              color: Commons.Color.muted
               font.pixelSize: Style.font.caption
               wrapMode: Text.WordWrap
               width: parent.width

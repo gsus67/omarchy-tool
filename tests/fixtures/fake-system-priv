@@ -1,0 +1,26 @@
+#!/bin/bash
+set -euo pipefail
+((EUID != 0)) || exit 77
+if [[ ${1:-} != /usr/bin/bash ]]; then
+  if [[ -v OMARCHY_TOOL_TEST_GUARD_LOG ]]; then
+    printf 'privileged argv outside the Bash fixture\n' >>"$OMARCHY_TOOL_TEST_GUARD_LOG"
+  fi
+  exit 77
+fi
+if [[ -v OMARCHY_TOOL_TEST_ORDER ]]; then
+  printf 'priv\n' >>"$OMARCHY_TOOL_TEST_ORDER"
+fi
+printf '%s\n' "$*" >>"$OMARCHY_TOOL_TEST_PRIV_LOG"
+case $2 in
+  -s)
+    [[ $3 == -- && $4 == install ]] || exit 77
+    tee -- "$OMARCHY_TOOL_TEST_PRIV_LOG.stdin" | "$@"
+    ;;
+  "$OMARCHY_TOOL_SYSTEM_DIR/root.sh" | "${OMARCHY_TOOL_TEST_PACKAGE:-}/bin/root/root.sh")
+    exec "$@"
+    ;;
+  *)
+    printf 'Refused privileged script outside the protected tree: %s\n' "$2" >&2
+    exit 77
+    ;;
+esac

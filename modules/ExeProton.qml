@@ -18,8 +18,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Abre programas de Windows (.exe/.msi) con doble clic para ejecutarlos con GE-Proton.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width

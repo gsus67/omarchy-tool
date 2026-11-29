@@ -3,9 +3,9 @@
 [English](README.md) · **Español**
 
 Plugin para [Omarchy](https://omarchy.org/) con utilidades del sistema que se
-activan y desactivan con un interruptor. Añade un icono a la barra que abre un
-panel con un módulo por función. El panel usa los componentes y colores del
-tema de Omarchy, así que cambia junto con el tema.
+activan y desactivan con un interruptor. Añade una entrada de aplicación que
+abre una ventana con un módulo por función. La ventana usa los componentes y
+colores del tema de Omarchy, así que cambia junto con el tema.
 
 Cada interruptor muestra el cambio en curso y avisa al empezar, terminar o
 fallar. La vista de discos distingue la instalación terminada de la vista ya
@@ -16,18 +16,31 @@ El panel, sus módulos, estados y avisos siguen automáticamente el idioma del s
 
 ## Requisitos
 
-- Omarchy con el sistema de plugins de Quickshell (`omarchy plugin`).
+- Omarchy con el sistema de plugins de Quickshell (`omarchy plugin`), o Arch
+  Linux puro con Hyprland (no hay soporte para otros compositores). Sin Omarchy
+  se oculta lo que solo existe allí: los módulos de **Windows**, **Plugins** y
+  las entradas del menú de Omarchy.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) y `udev`, incluidos en
-  Omarchy. **Iconos de .exe** instala `icoutils` si falta y usa `python3` del sistema.
+  Omarchy; en Arch puro los declara el paquete. Sin Omarchy, para pedir la
+  contraseña hace falta un agente de polkit como `hyprpolkitagent`, arrancado
+  con Hyprland. **Iconos de .exe** instala `icoutils` si falta y usa `python3` del sistema.
 - **Abrir .exe con Proton** necesita el repositorio `multilib` habilitado. Instala
   `umu-launcher` si falta y usa `xdg-mime`, `notify-send` y la sesión de usuario
   de systemd. Nunca modifica `pacman.conf`.
 - Los módulos de **Windows** necesitan la VM de Windows de Omarchy
   (`omarchy-windows-vm`, basada en `dockurr/windows` bajo Docker), instalada
   desde el menú de Omarchy.
-- Los cambios en archivos de root piden contraseña con `pkexec`.
+- Los cambios en archivos de root piden contraseña con `pkexec`. La primera
+  acción que la necesita instala los ayudantes de root en
+  `/usr/local/lib/omarchy-tool`. El paquete de Arch los instala desde su árbol
+  protegido. El plugin envía sus archivos al instalador en el primer uso y al
+  cambiar la versión del manifiesto. Si cambia el contenido sin cambiar la
+  versión, la acción se detiene antes de pedir contraseña. Puedes autorizar
+  los archivos nuevos con `omarchy-tool system-helpers reinstall`.
 
 ## Instalar, actualizar y desinstalar
+
+### Omarchy
 
 ```bash
 omarchy plugin add https://github.com/gsus67/omarchy-tool.git --enable
@@ -42,8 +55,79 @@ notificación.
 Tu configuración se guarda en `~/.config/omarchy-tool/config.json`, fuera del
 plugin, así que las actualizaciones no la borran.
 
-El plugin añade una entrada **Omarchy Tool** al menú de Omarchy (si tienes
-`~/.config/omarchy/extensions/omarchy-menu.jsonc`).
+El plugin añade una entrada de aplicación **Omarchy Tool** que abre su ventana
+independiente.
+
+### Arch Linux puro (Hyprland)
+
+El paquete se distribuye desde este repositorio. Si la etiqueta `v0.0.44`
+está disponible, compila e instala desde ella con estos comandos.
+
+```bash
+git clone --branch v0.0.44 https://github.com/gsus67/omarchy-tool.git
+cd omarchy-tool/packaging
+makepkg -si
+```
+
+También puedes ejecutar `makepkg -si` desde `packaging/` en cualquier checkout
+que contenga `packaging/PKGBUILD` y sus fuentes. En cada versión, etiqueta el
+árbol completo con `v<versión>`, igual que en `manifest.json` y `pkgver`, y
+publica esa etiqueta. CI compila el checkout con la misma receta.
+
+El paquete deja la herramienta en `/usr/share/omarchy-tool`, añade los dos
+comandos a tu `PATH` e instala una entrada de aplicación **Omarchy Tool**. El
+servicio de usuario aplica los ajustes al iniciar sesión y vigila los eventos USB
+de Windows con la ventana cerrada. Arranca automáticamente en sesiones de
+Hyprland que activan `graphical-session.target` y exportan
+`HYPRLAND_INSTANCE_SIGNATURE` al gestor de usuario, como hace UWSM. Desde una
+de esas sesiones, arráncalo con `systemctl --user start omarchy-tool-session.service`.
+Si arrancas Hyprland directamente sin ese objetivo, añade
+`exec-once = omarchy-tool session` a `hyprland.conf` (o su equivalente en Lua).
+
+Los paquetes opcionales activan más módulos: `hyprpolkitagent` (contraseñas),
+`networkmanager` (**Red por adaptador**), `nautilus nautilus-python gtk4
+libadwaita` (**Discos en mosaicos**), `icoutils` (**Iconos de .exe**),
+`umu-launcher` (**Abrir .exe con Proton**) y `libnotify` (avisos). Para
+actualizar, compila la versión nueva del mismo modo.
+
+Desinstalar lleva dos pasos, porque pacman no puede limpiar tu carpeta personal:
+
+```bash
+systemctl --user stop omarchy-tool-session.service
+omarchy-tool uninstall        # como cada usuario que usó el paquete
+sudo pacman -R omarchy-tool
+```
+
+Si arrancaste el servicio directamente desde Hyprland, quita su línea de inicio
+de tu configuración. Al quitar una instalación se conservan los ajustes que
+siga usando el plugin de Omarchy o el paquete. Si ya quitaste el último paquete,
+ejecuta la copia del desinstalador desde la sesión del usuario correspondiente:
+
+```bash
+bash "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-tool/uninstall.sh"
+```
+
+El desinstalador pide una sola contraseña para los cambios del sistema. Si
+retiras una versión anterior antes de instalar los ayudantes protegidos,
+pueden quedar cambios del sistema y carpetas compartidas con Windows. Reinstala
+Omarchy Tool, ejecuta `omarchy-tool system-helpers reinstall` y vuelve a
+ejecutar el desinstalador.
+
+## Abrir la app
+
+Abre **Omarchy Tool** desde el lanzador de aplicaciones o ejecuta
+`omarchy-tool-app`. Solo abre una ventana: si la abres otra vez sale la misma, y
+`omarchy-tool-app toggle` la cierra si está abierta. Para un atajo de teclado en
+Hyprland puro, añade a `hyprland.conf`:
+
+```ini
+bind = SUPER ALT, T, exec, omarchy-tool-app toggle
+```
+
+Con la configuración de Hyprland en Lua, asigna el mismo comando con la sintaxis
+equivalente de la [wiki de Hyprland](https://wiki.hypr.land/). Fuera de Omarchy,
+la herramienta nunca edita tu configuración de Hyprland. Actualiza los atajos
+y scripts antiguos de `omarchy-shell omarchy-tool toggle` a `omarchy-tool-app toggle`.
 
 ## Sin suciedad
 
@@ -51,11 +135,11 @@ El plugin añade una entrada **Omarchy Tool** al menú de Omarchy (si tienes
   sistema. Solo se recuerda tu elección (por ejemplo, qué discos marcaste).
   Proton conserva siempre el prefijo Wine, con los programas y partidas guardadas,
   y todas las copias hechas con **Copias de Proton**.
-- **Eliminar el plugin** deja el sistema como estaba: quita los discos de la
-  configuración de Windows (pide tu contraseña) y borra la configuración del
-  plugin y la entrada del menú. Como `omarchy plugin remove` no ejecuta código
-  del plugin, la limpieza la hace una copia de `bin/uninstall.sh` guardada fuera
-  del plugin, que el panel lanza al descargarse.
+- **Eliminar el plugin** retira su entrada del shell de Omarchy y deja el
+  lanzador y el atajo USB a cargo del paquete si sigue instalado. Si era la
+  última instalación, la limpieza también borra sus ajustes y quita los discos
+  de la configuración de Windows (pide tu contraseña). El servicio del plugin
+  lanza la copia guardada de `bin/uninstall.sh` al descargarse.
 - `omarchy-tool uninstall` hace esa misma limpieza a mano (ver
   [Línea de comandos](#línea-de-comandos)).
 
@@ -65,8 +149,9 @@ gestionados por umu:
 
 - `~/.config/omarchy-tool/` (configuración) y `~/.local/share/omarchy-tool/`
   (estado y copia del desinstalador)
-- Una entrada en `~/.config/omarchy/extensions/omarchy-menu.jsonc`, más las
-  entradas de IP y DNS por adaptador mientras **Red por adaptador** está activado
+- `~/.local/share/applications/omarchy-tool.desktop`, más las entradas de IP y
+  DNS por adaptador en `~/.config/omarchy/extensions/omarchy-menu.jsonc`
+  mientras **Red por adaptador** está activado
 - `~/.config/hypr/omarchy-tool.lua` y una línea protegida en `hyprland.lua`
   (el atajo **SUPER + ALT + U**)
 - Las líneas `/shared2`, `/shared3` y `/dev/bus/usb` en
@@ -91,7 +176,8 @@ Un interruptor para abrir Archivos en **Este equipo**, con los discos en mosaico
 barra de ocupación y espacio libre y total. Al abrir un disco navegas normalmente
 en Nautilus; las carpetas abiertas por su ruta mantienen su destino.
 
-Requiere Nautilus 50/51, `nautilus-python`, GTK4 y libadwaita. Después de activar,
+Requiere Nautilus 50/51, `nautilus-python`, GTK4 y libadwaita (dependencias
+opcionales del paquete de Arch). Después de activar,
 cierra las ventanas de Archivos y vuelve a abrirlo. No pide contraseña, instala
 paquetes ni interrumpe operaciones de archivos. Al desactivar o desinstalar se
 retiran la extensión y el acceso añadido, conservando marcadores y cambios del
@@ -103,8 +189,27 @@ huella y pruebas en [Discos en mosaicos](docs/DISK_TILES.md).
 Comparte discos con la VM de Windows de Omarchy igual que Omarchy
 comparte `~/Windows`: como carpetas de red en `\\host.lan` (`Data2` y `Data3`,
 junto a la `Data` de Omarchy). En Windows les puedes poner letra con *Conectar
-unidad de red*. Marca los discos montados en `/mnt`, `/media` o `/run/media`, o
-añade una carpeta por su ruta (también vale `/home`).
+unidad de red*. Marca un disco montado directamente en `/mnt`, `/media` o
+`/run/media/<usuario>`, o indica la ruta de tu carpeta personal entera en
+`/home`. Windows puede modificar el contenido de la carpeta personal
+compartida. La ruta debe ser un directorio real con padres de root sin escritura
+para el grupo ni para otros usuarios. Se admiten espacios y caracteres
+imprimibles UTF-8. Se rechazan comillas dobles, barras invertidas, dos puntos,
+comas, almohadillas, signos de dólar y caracteres de control.
+
+Si la VM conserva carpetas inseguras de una versión anterior, Omarchy Tool
+avisa al iniciar sesión y pide tu contraseña para retirarlas. Las entradas
+guardadas siguen visibles en el panel para que puedas quitarlas o elegir una
+ruta compatible.
+Si un disco compartido está ausente o desmontado, Tool conserva tu selección.
+Solo retira el montaje en Docker al aplicar la configuración (al iniciar sesión
+o mediante una acción de Tool) o antes de arrancar la VM desde la consola de
+Tool. Para ello puede pedirte la contraseña. Si desconectas el disco después de
+la última aplicación y abres Windows con el lanzador de Omarchy, o si cancelas
+la solicitud de contraseña para retirar el montaje, Docker aún puede compartir
+el directorio local del punto de montaje. Tras volver a montar el disco, aplica
+de nuevo la configuración para restaurar el montaje retirado. Volver a montar
+el disco por sí solo no aplica la configuración.
 
 **Máximo 2 discos activados a la vez**, porque la imagen de Windows solo sirve
 dos carpetas extra (`Data2` y `Data3`). Para usar otro, desmarca uno primero.
@@ -140,8 +245,8 @@ Máximo 4 dispositivos.
   por el mismo `bin/compose-edit.sh` que los discos con `pkexec`. Se nota la
   próxima vez que abras Windows.
 - **El interruptor de cada dispositivo** significa "en Windows": con Windows
-  abierto pasa al momento, y si no, en cuanto lo abras (el panel lo vigila con
-  `bin/usb-watch.sh`). Apagado, vuelve a Linux al momento. Usa el monitor de
+  abierto pasa al momento, y si no, en cuanto lo abras (lo vigila el servicio de
+  sesión). Apagado, vuelve a Linux al momento. Usa el monitor de
   QEMU de la VM (`bin/usb-live.sh`, con `pkexec`).
 - **Sin ratón:** **SUPER + ALT + U** devuelve todo a Linux y apaga esos
   interruptores, aunque la ventana de Windows tenga el teclado (atajo con
@@ -204,7 +309,9 @@ Adopta la instalación manual `/usr/local/bin/exe-thumbnailer` junto con
 `~/.local/share/thumbnailers/exe.thumbnailer` solo si ambos coinciden exactamente
 con los originales: borra ambos en la misma ejecución privilegiada antes de
 registrar el sustituto. Desactivar o desinstalar quita los archivos y el estado
-del módulo, e `icoutils` solo si lo instaló el módulo; si ya estaba, lo conserva.
+del módulo, e `icoutils` solo si lo instaló el módulo. Tool conserva los paquetes
+que ya estaban instalados o de los que depende otro paquete. Lo mismo se aplica
+a `umu-launcher` al retirar el módulo de Proton o desinstalar Tool.
 
 ### Abrir .exe con Proton
 
@@ -369,13 +476,14 @@ sin interruptor: Omarchy no permite apagar una barra, solo cambiarla con
 
 ## Línea de comandos
 
-El panel solo llama a `bin/omarchy-tool`, que también se puede usar a mano. No
-está en el `PATH`; crea antes un alias:
+El panel solo llama a `bin/omarchy-tool`, que también se puede usar a mano. El
+paquete de Arch lo pone en el `PATH`. Como plugin de Omarchy (o en una copia
+del repositorio) no está; crea antes un alias:
 
 ```bash
 alias omarchy-tool=~/.config/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/omarchy-tool
 omarchy-tool status                          # estado de todos los módulos (JSON)
-omarchy-tool uninstall                       # borra todo rastro fuera del plugin
+omarchy-tool uninstall                       # limpia integraciones y ajustes sin compartir
 omarchy-tool self-update                     # actualiza ya si hay versión nueva
 omarchy-tool windows-disks enable|disable
 omarchy-tool windows-disks add /mnt/datos [Nombre]

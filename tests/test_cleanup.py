@@ -1,4 +1,5 @@
 """System cleanup helper: what it finds and what it deletes, all in temporary folders."""
+import errno
 import importlib.util
 import json
 import os
@@ -50,6 +51,14 @@ class CleanupCase(unittest.TestCase):
         (self.proc / "self").mkdir()
         (self.proc / "self/mountinfo").write_text("")
         self.now = os.stat(self.root).st_ctime + 2 * DAY
+
+    def bind_unix_socket(self, server, path):
+        try:
+            server.bind(str(path))
+        except PermissionError as error:
+            if error.errno not in (errno.EPERM, errno.EACCES) or os.environ.get("OMARCHY_TOOL_REQUIRE_IPC") == "1":
+                raise
+            self.skipTest(f"Unix socket bind denied: {error.strerror}")
 
     def write(self, path, data=b"x" * 8192):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -292,7 +301,7 @@ class Temporales(CleanupCase):
     def test_sockets_are_skipped_by_name(self):
         path = str(self.temp / "s")
         with socket.socket(socket.AF_UNIX) as server:
-            server.bind(path)
+            self.bind_unix_socket(server, path)
             self.old_entry()
             result = cleanup.clean_temp(now=self.now)
         self.assertTrue(os.path.lexists(path))
@@ -302,7 +311,7 @@ class Temporales(CleanupCase):
         entry = self.temp / "with-socket"
         entry.mkdir()
         with socket.socket(socket.AF_UNIX) as server:
-            server.bind(str(entry / "s"))
+            self.bind_unix_socket(server, entry / "s")
             result = cleanup.clean_temp(now=self.now)
         self.assertTrue(entry.exists())
         self.assertEqual(result["skippedNames"], ["with-socket"])
@@ -603,11 +612,18 @@ class Cache(CleanupCase):
         with_fifo = self.folder("pipe")
         os.mkfifo(with_fifo / "fifo")
         with socket.socket(socket.AF_UNIX) as server:
-            server.bind(str(with_socket / "s"))
+            self.bind_unix_socket(server, with_socket / "s")
             result = cleanup.clean_cache(["daemon", "pipe"])
         self.assertTrue(with_socket.exists())
         self.assertTrue(with_fifo.exists())
         self.assertEqual(result["skippedNames"], ["daemon", "pipe"])
+
+    def test_a_folder_with_a_fifo_inside_is_skipped(self):
+        folder = self.folder("pipe")
+        os.mkfifo(folder / "fifo")
+        result = cleanup.clean_cache(["pipe"])
+        self.assertTrue(folder.exists())
+        self.assertEqual(result["skippedNames"], ["pipe"])
 
     def test_a_mount_inside_a_marked_folder_is_skipped(self):
         folder = self.folder("uv")

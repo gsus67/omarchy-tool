@@ -61,7 +61,7 @@ cleanup_report() {
 }
 
 cleanup_refuse() {
-  operation_notice critical "$1"
+  operation_notice critical "$(tool_text "${PRIVILEGED_ERROR:-$1}")"
   fail "$1"
 }
 
@@ -78,16 +78,18 @@ cleanup_system_clean() {
     return 0
   fi
   case $category in
-    paccache) privileged /usr/bin/paccache -rk3 >/dev/null 2>&1 || status=$? ;;
-    journal) privileged /usr/bin/journalctl --rotate --vacuum-size=50M >/dev/null 2>&1 || status=$? ;;
-    coredumps) privileged /usr/bin/find /var/lib/systemd/coredump -mindepth 1 -maxdepth 1 -type f -delete >/dev/null 2>&1 || status=$? ;;
+    paccache) privileged /usr/bin/paccache -rk3 >/dev/null || status=$? ;;
+    journal) privileged /usr/bin/journalctl --rotate --vacuum-size=50M >/dev/null || status=$? ;;
+    coredumps) privileged /usr/bin/find /var/lib/systemd/coredump -mindepth 1 -maxdepth 1 -type f -delete >/dev/null || status=$? ;;
     orphans)
       mapfile -t packages < <(jq -r '.packages[]' <<<"$plan")
-      privileged /usr/bin/pacman -Rns --noconfirm "${packages[@]}" >/dev/null 2>&1 || status=$?
+      privileged /usr/bin/pacman -Rns --noconfirm -- "${packages[@]}" >/dev/null || status=$?
       ;;
   esac
-  if ((status != 0)); then
-    cleanup_refuse "$(tool_text 'No se pudo completar %1. Puede faltar la contraseña.' "$(tool_text 'Limpieza')")"
+  if ((status == 126)); then
+    cleanup_refuse "$(tool_text 'Limpieza cancelada.')"
+  elif ((status != 0)); then
+    cleanup_refuse "$(tool_text 'No se pudo completar la limpieza.')"
   fi
   output=$(cleanup_helper finish <<<"$plan") || cleanup_refuse "$(cleanup_error "$output")"
   cleanup_report "$output"

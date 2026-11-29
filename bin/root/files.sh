@@ -1,0 +1,19 @@
+# shellcheck shell=bash
+# Fixed, relative paths in the package/plugin tree. Installed files are flat.
+# shellcheck disable=SC2034 # This file is sourced by the installer and CLI.
+system_sources=(
+  bin/root/root.sh
+  bin/root/files.sh
+  bin/root/install.sh
+  bin/system-trust.sh
+  bin/system-package.sh
+  bin/compose-edit.sh
+  bin/share-paths.sh
+  bin/udev-webhid.sh
+  bin/usb-live.sh
+  bin/exe-icons.sh
+  bin/exe-thumbnailer
+  bin/exe-proton.sh
+  bin/localize.sh
+  i18n/messages.json
+)

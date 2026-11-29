@@ -12,9 +12,14 @@
 # (section and position) is remembered first and handed back to `omarchy
 # plugin enable` when it is turned on again. Nothing is written outside our
 # own config. It changes nothing by itself, so it has no on/off switch.
+# Only on Omarchy: without the `omarchy` command it is hidden and lists nothing.
 
 PLUGINS_OMARCHY="${OMARCHY_TOOL_OMARCHY:-omarchy}"
 PLUGINS_SHELL_JSON="${OMARCHY_TOOL_SHELL_JSON:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json}"
+
+plugins_available() {
+  command -v "$PLUGINS_OMARCHY" >/dev/null 2>&1
+}
 
 plugins_self_id() {
   jq -r '.id // empty' "$TOOL_DIR/manifest.json" 2>/dev/null
@@ -23,6 +28,7 @@ plugins_self_id() {
 # Installed third-party plugins except this one, as JSON.
 plugins_list_json() {
   local self
+  plugins_available || { echo '[]'; return 0; }
   self=$(plugins_self_id)
   "$PLUGINS_OMARCHY" plugin list --json 2>/dev/null |
     jq -c --arg self "$self" '[.[] | select(.firstParty != true and .id != $self)

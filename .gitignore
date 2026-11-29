@@ -1,2 +1,11 @@
 # Design notes and plans stay on the machine they were written on.
 docs/superpowers/
+# Local run logs and scratch folders.
+/.superpowers-run.log
+/.tmp
+/.omarchy-tool-test.*/
+
+# makepkg output from packaging/.
+/packaging/src/
+/packaging/pkg/
+/packaging/*.pkg.tar.zst

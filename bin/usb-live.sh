@@ -11,12 +11,14 @@
 # a device Windows took at startup can be handed back too.
 
 set -euo pipefail
-helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-if [[ -f $helper_dir/i18n.sh ]]; then
-  source "$helper_dir/i18n.sh"
-else
-  tool_text() { printf '%s' "$1"; }
+if ((EUID == 0)); then
+  [[ ${BASH_SOURCE[0]} == /usr/local/lib/omarchy-tool/usb-live.sh ]] || exit 1
+  export PATH=/usr/bin:/usr/sbin
+  unset CDPATH
 fi
+helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=bin/localize.sh
+source "$helper_dir/localize.sh"
 
 fail() {
   printf 'usb-live: %s\n' "$(tool_text "$*")" >&2

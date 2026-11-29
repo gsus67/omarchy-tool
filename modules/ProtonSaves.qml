@@ -163,8 +163,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Guarda y carga lo que los programas de Windows dejan en el prefijo de Proton: partidas, documentos y datos.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -175,7 +174,6 @@ Column {
     textFormat: Text.PlainText
     text: root.t("todavía no existe el prefijo de Proton; abre antes un programa con Proton")
     color: root.fg
-    font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -192,7 +190,6 @@ Column {
       textFormat: Text.PlainText
       text: root.t("Carpeta de copias")
       color: root.fg
-      font.family: Style.font.family
       font.pixelSize: Style.font.bodySmall
       font.bold: true
       width: parent.width
@@ -226,7 +223,6 @@ Column {
       textFormat: Text.PlainText
       text: root.t("la carpeta de copias no está disponible; comprueba que el disco esté conectado")
       color: Commons.Color.urgent
-      font.family: Style.font.family
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.Wrap
       width: parent.width
@@ -236,8 +232,7 @@ Column {
       visible: root.listing.folderChosen === false
       textFormat: Text.PlainText
       text: root.t("Pulsa Aplicar para elegir esta carpeta. Hace falta para activar la copia automática en Extras.")
-      color: Qt.darker(root.fg, 1.5)
-      font.family: Style.font.family
+      color: Commons.Color.muted
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.Wrap
       width: parent.width
@@ -254,8 +249,7 @@ Column {
     Text {
       textFormat: Text.PlainText
       text: root.listing.groups && root.listing.groups.length > 0 ? root.t("Guardar incluirá:") : root.t("No hay nada que guardar.")
-      color: Qt.darker(root.fg, 1.5)
-      font.family: Style.font.family
+      color: Commons.Color.muted
       font.pixelSize: Style.font.bodySmall
       width: parent.width
     }
@@ -278,7 +272,6 @@ Column {
       textFormat: Text.PlainText
       text: root.listing.copies && root.listing.copies.length > 0 ? root.t("Copias:") : root.t("Todavía no hay copias.")
       color: root.fg
-      font.family: Style.font.family
       font.pixelSize: Style.font.bodySmall
       font.bold: true
       width: parent.width
@@ -303,8 +296,7 @@ Column {
           Text {
             textFormat: Text.PlainText
             text: root.formatDate(copyRow.modelData.timestamp) + " · " + root.formatBytes(copyRow.modelData.bytes) + root.kindLabel(copyRow.modelData.kind)
-            color: Qt.darker(root.fg, 1.3)
-            font.family: Style.font.family
+            color: Commons.Color.muted
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.Wrap
             width: parent.width - viewButton.width - parent.spacing
@@ -327,8 +319,7 @@ Column {
           visible: copyRow.previewed
           textFormat: Text.PlainText
           text: root.preview && root.preview.groups.length > 0 ? root.t("Esta copia contiene:") : root.t("Esta copia no contiene archivos.")
-          color: Qt.darker(root.fg, 1.5)
-          font.family: Style.font.family
+          color: Commons.Color.muted
           font.pixelSize: Style.font.bodySmall
           width: parent.width
         }
@@ -367,7 +358,6 @@ Column {
     textFormat: Text.PlainText
     text: root.readError
     color: Commons.Color.urgent
-    font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -387,8 +377,7 @@ Column {
         required property var modelData
         textFormat: Text.PlainText
         text: modelData.name + " · " + root.areaLabel(modelData.area) + " · " + root.formatBytes(modelData.bytes)
-        color: Qt.darker(root.fg, 1.5)
-        font.family: Style.font.family
+        color: Commons.Color.muted
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent ? parent.width : implicitWidth

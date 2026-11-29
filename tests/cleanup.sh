@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 # Sourced by run.sh: the cleanup module with fake system commands and folders.
 # Nothing here reaches pacman, the journal or the real coredumps.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname -- "$0")/run.sh"; fi
+
 cleanup_root="$work/cleanup"
 cleanup_fake_bin="$cleanup_root/bin"
 mkdir -p "$cleanup_fake_bin" "$cleanup_root/tmp" "$cleanup_root/cache" "$cleanup_root/proc/self" "$cleanup_root/core" "$cleanup_root/journal" "$cleanup_root/run-journal"
@@ -124,6 +126,198 @@ printf x >"$cleanup_root/core/core.1"
 check "refusing the password changes nothing and notifies once" '! OMARCHY_TOOL_PRIV=false "$tool" cleanup clean coredumps 2>/dev/null && [[ -f $cleanup_root/core/core.1 && $(cleanup_notes) == 1 ]]'
 : >"$cleanup_notify_log"
 check "coredumps use the fixed command" '"$tool" cleanup clean coredumps && [[ $(<"$cleanup_priv_log") == "/usr/bin/find /var/lib/systemd/coredump -mindepth 1 -maxdepth 1 -type f -delete" && ! -e $cleanup_root/core/core.1 && $(cleanup_notes) == 1 ]]'
+# Without a polkit agent, the reason reaches the user,
+# the command's own chatter does not, and no temporary file is left.
+printf x >"$cleanup_root/core/core.2"
+cat >"$cleanup_fake_bin/pkexec" <<'FAKE'
+#!/bin/bash
+if [[ $1 == /usr/bin/bash ]]; then
+  [[ $2 == "$OMARCHY_TOOL_SYSTEM_DIR/root.sh" && $3 == proton-package && $4 == remove && $5 == --owned ]] || exit 77
+fi
+echo "chatter on stdout"
+echo "Error executing command as another user: No authentication agent found." >&2
+exit 127
+FAKE
+chmod 700 "$cleanup_fake_bin/pkexec"
+mkdir -p "$cleanup_root/tmpdir"
+: >"$cleanup_notify_log"
+check "cleanup without a polkit agent says so once and keeps the files" \
+  '! env OMARCHY_TOOL_PRIV=pkexec TMPDIR="$cleanup_root/tmpdir" "$tool" cleanup clean coredumps >"$cleanup_root/out" 2>"$cleanup_root/error" && grep -qF "agente de polkit" "$cleanup_root/error" && grep -qF "agente de polkit" "$cleanup_notify_log" && [[ $(cleanup_notes) == 1 && -f $cleanup_root/core/core.2 ]] && ! grep -q chatter "$cleanup_root/out" "$cleanup_root/error"'
+
+mkdir -p "$cleanup_root/proton"
+cp -- "${tool%/*}/"{i18n,localize,privileged,system-helpers,system-trust}.sh "$cleanup_root"
+OMARCHY_TOOL_PRIV="$cleanup_saved_priv" "$tool" system-helpers reinstall
+cp -- "${tool%/*}/exe-proton-cleanup.sh" "$cleanup_root/proton/cleanup.sh"
+touch "$cleanup_root/proton/umu-installed"
+cleanup_proton_stderr() {
+  local label=$1 stderr_sink=$2 expected_rc=$3 proton_tmp rc=0
+  if ! proton_tmp=$(mktemp -d -- "$cleanup_root/proton-tmp.XXXXXX"); then
+    bad "$label (could not create the temporary directory)"
+    return
+  fi
+  (
+    if [[ $stderr_sink == pipe ]]; then
+      # Wait for the pipe reader to exit before starting the helper.
+      exec 2> >(:) || exit 99
+      wait "$!" || exit 99
+    else
+      exec 2>"$stderr_sink" || exit 99
+    fi
+    exec env --default-signal=PIPE OMARCHY_TOOL_PRIV=pkexec TMPDIR="$proton_tmp" bash "$cleanup_root/proton/cleanup.sh" >/dev/null
+  ) || rc=$?
+  if [[ $rc == "$expected_rc" ]] && ! compgen -G "$proton_tmp/omarchy-tool-pkexec.*" >/dev/null; then
+    pass "$label"
+  else
+    bad "$label (exit $rc)"
+  fi
+}
+cleanup_proton_stderr "Proton cleanup without polkit keeps exit 127 and removes its temporary with stderr on /dev/full" /dev/full 127
+cleanup_proton_stderr "Proton cleanup without polkit keeps exit 127 and removes its temporary with stderr on a closed pipe" pipe 127
+
+cat >"$cleanup_fake_bin/pkexec" <<'FAKE'
+#!/bin/bash
+if [[ $1 == /usr/bin/bash ]]; then
+  [[ $2 == "$OMARCHY_TOOL_SYSTEM_DIR/root.sh" && $3 == proton-package && $4 == remove && $5 == --owned ]] || exit 77
+fi
+if [[ ${CLEANUP_TEST_DISMISSED:-} == 1 ]]; then
+  echo "Error executing command as another user: Request dismissed" >&2
+  exit 126
+fi
+echo "raw command diagnostic" >&2
+exit 1
+FAKE
+CLEANUP_TEST_DISMISSED=1 cleanup_proton_stderr "Proton cleanup keeps exit 126 and removes its temporary when forwarding to a closed pipe" pipe 126
+check "cleanup CLI keeps the command diagnostic and reports failure in English" \
+  '! env OMARCHY_TOOL_PRIV=pkexec LC_ALL=C.UTF-8 "$tool" cleanup clean coredumps 2>"$cleanup_root/error" &&
+   grep -qxF "raw command diagnostic" "$cleanup_root/error" &&
+   grep -qxF "omarchy-tool: Could not complete the cleanup." "$cleanup_root/error"'
+check "cleanup CLI reports a dismissed password prompt in Spanish" \
+  '! env OMARCHY_TOOL_PRIV=pkexec CLEANUP_TEST_DISMISSED=1 "$tool" cleanup clean coredumps 2>"$cleanup_root/error" &&
+   grep -qxF "Error executing command as another user: Request dismissed" "$cleanup_root/error" &&
+   grep -qxF "omarchy-tool: Limpieza cancelada." "$cleanup_root/error"'
+if [[ -x /usr/bin/quickshell ]]; then
+  cleanup_probe_dir="$work/cleanup-probe"
+  cleanup_probe_repo=${tool%/bin/omarchy-tool}
+  mkdir -p "$cleanup_probe_dir"
+  cp -a -- "$cleanup_probe_repo"/{Commons,Ui,modules,bin,i18n,ToolPanel.qml,manifest.json} "$cleanup_probe_dir/"
+  cat >"$cleanup_probe_dir/cleanup-probe.qml" <<'QML'
+import QtQuick
+import Quickshell
+
+ShellRoot {
+  ToolPanel {
+    Component.onCompleted: run(["cleanup", "clean", "coredumps"])
+    onBusyChanged: if (!busy && error !== "") {
+      console.info("CLEANUP_ERROR=" + JSON.stringify(error))
+      Qt.quit()
+    }
+  }
+}
+QML
+  cleanup_panel() {
+    env OMARCHY_TOOL_PRIV=pkexec LC_ALL="$1" CLEANUP_TEST_DISMISSED="$2" \
+      QT_QPA_PLATFORM=minimal QT_QPA_PLATFORMTHEME="" QT_STYLE_OVERRIDE=Fusion \
+      timeout 5 /usr/bin/quickshell -p "$cleanup_probe_dir/cleanup-probe.qml" >"$cleanup_root/panel" 2>&1 &&
+      grep -qF "CLEANUP_ERROR=\"$3\"" "$cleanup_root/panel"
+  }
+  check "cleanup panel shows only the translated failure" \
+    'cleanup_panel C.UTF-8 0 "Could not complete the cleanup."'
+  check "cleanup panel shows only the translated cancellation" \
+    'cleanup_panel es 1 "Limpieza cancelada."'
+else
+  echo "skip - Quickshell cleanup panel: quickshell is not installed"
+fi
+
+# The authorized command closes the inherited lock fd and can outlive TERM.
+cat >"$cleanup_fake_bin/pkexec" <<'FAKE'
+#!/bin/bash
+exec 8>&-
+trap 'echo signalled >"$cleanup_signal_dir/signalled"' TERM
+echo ready >"$cleanup_signal_dir/authorized"
+for _ in {1..80}; do
+  if [[ -e $cleanup_signal_dir/finish-child ]]; then
+    echo finished >"$cleanup_signal_dir/finished"
+    echo "authorized command diagnostic" >&2
+    exit 0
+  fi
+  sleep 0.1
+done
+exit 1
+FAKE
+cleanup_waits_for_child() {
+  local signal=$1 expected_status=$2 stderr_mode=$3
+  local caller status=0 locked=true cleanup_signal_dir
+  local bin_dir=${tool%/*}
+  cleanup_signal_dir=$(mktemp -d "$cleanup_root/signal.XXXXXX") || return 1
+  (
+    case $stderr_mode in
+      full) exec 2>/dev/full ;;
+      pipe) exec 2> >(exec 0<&-; echo closed >"$cleanup_signal_dir/stderr-closed") ;;
+      log) exec 2>"$cleanup_signal_dir/error" ;;
+    esac
+    export TMPDIR="$cleanup_signal_dir" cleanup_signal_dir
+    if [[ $stderr_mode == log ]]; then
+      exec env OMARCHY_TOOL_PRIV=pkexec "$tool" cleanup clean coredumps
+    fi
+    # Exercise errexit as well. The cleanup backend calls privileged in an
+    # OR-list, whereas the Proton cleanup helper calls it directly.
+    exec env OMARCHY_TOOL_PRIV=pkexec bash -euo pipefail -c '
+      source "$1"
+      source "$2"
+      exec 8>"$XDG_RUNTIME_DIR/omarchy-tool.lock"
+      flock 8
+      privileged /usr/bin/true
+    ' _ "$bin_dir/i18n.sh" "$bin_dir/privileged.sh"
+  ) >"$cleanup_signal_dir/out" &
+  caller=$!
+  if wait_for "$cleanup_signal_dir/authorized" ready &&
+    { [[ $stderr_mode != pipe ]] || wait_for "$cleanup_signal_dir/stderr-closed" closed; } &&
+    kill -s "$signal" "$caller" && wait_for "$cleanup_signal_dir/signalled" signalled; then
+    for _ in {1..10}; do
+      if ! kill -0 "$caller" 2>/dev/null || flock -n "$XDG_RUNTIME_DIR/omarchy-tool.lock" true; then
+        locked=false
+        break
+      fi
+      sleep 0.05
+    done
+  else
+    locked=false
+  fi
+  touch "$cleanup_signal_dir/finish-child"
+  wait "$caller" || status=$?
+  [[ $locked == true && $status == "$expected_status" && -e $cleanup_signal_dir/finished ]] &&
+    flock -n "$XDG_RUNTIME_DIR/omarchy-tool.lock" true &&
+    ! compgen -G "$cleanup_signal_dir/omarchy-tool-pkexec.*" >/dev/null || return 1
+  if [[ $stderr_mode == log ]]; then
+    grep -qF "Esperando a que termine" "$cleanup_signal_dir/error"
+  fi
+}
+check "interrupting an authorized cleanup keeps its lock until the command exits" 'cleanup_waits_for_child TERM 143 log'
+# A Bash child cannot trap a signal that was ignored on entry (e.g. under nohup).
+if [[ $(trap -p HUP) == "trap -- '' SIGHUP" ]]; then
+  echo "skip - cleanup interruption with stderr on /dev/full: HUP is ignored"
+else
+  check "cleanup interrupted with stderr on /dev/full waits and removes its temporary" 'cleanup_waits_for_child HUP 129 full'
+fi
+check "cleanup interrupted with a closed stderr pipe waits and removes its temporary" 'cleanup_waits_for_child TERM 143 pipe'
+
+# Killed while the password dialog is up, nothing stays in the temp folder.
+printf '%s\n' '#!/bin/bash' ': >"$cleanup_root/asking"' 'exec sleep 8' >"$cleanup_fake_bin/pkexec"
+env OMARCHY_TOOL_PRIV=pkexec TMPDIR="$cleanup_root/tmpdir" "$tool" cleanup clean coredumps >/dev/null 2>&1 &
+cleanup_asker=$!
+for _ in {1..100}; do [[ -e $cleanup_root/asking ]] && break; sleep 0.05; done
+cleanup_cancel_started=$(date +%s%N)
+kill -TERM "$cleanup_asker" 2>/dev/null
+wait "$cleanup_asker" 2>/dev/null
+cleanup_cancel_ms=$((($(date +%s%N) - cleanup_cancel_started) / 1000000))
+check "the password helper cancels promptly and leaves no temporary file" \
+  "(( $cleanup_cancel_ms < 3000 ))"' && [[ -e $cleanup_root/asking && -z $(find "$cleanup_root/tmpdir" -mindepth 1 -print -quit) ]]'
+rm -f -- "$cleanup_root/asking"
+printf '%s\n' '#!/bin/bash' 'echo "chatter on stdout"' '[[ $1 == /usr/bin/find ]] && rm -f -- "$cleanup_root/core/core.2"' >"$cleanup_fake_bin/pkexec"
+: >"$cleanup_notify_log"
+check "cleanup through pkexec keeps the command quiet" \
+  'env OMARCHY_TOOL_PRIV=pkexec "$tool" cleanup clean coredumps >"$cleanup_root/out" 2>&1 && ! grep -q chatter "$cleanup_root/out" && [[ ! -e $cleanup_root/core/core.2 && $(cleanup_notes) == 1 ]]'
+rm -f -- "$cleanup_fake_bin/pkexec" "$cleanup_root/core/core.2"
 
 printf 'orphan-app\n' >"$cleanup_orphans"
 printf 'orphan-app\nunused-lib\n' >"$cleanup_transaction"
@@ -136,7 +330,7 @@ check "an invalid current orphan is refused before asking" 'printf -- "--root\n"
 check "a failed removal reports once" '! CLEANUP_TEST_REMOVAL_FAILS=1 "$tool" cleanup clean orphans "$cleanup_revision" 2>/dev/null && [[ $(cleanup_notes) == 1 ]]'
 : >"$cleanup_priv_log"
 : >"$cleanup_notify_log"
-check "orphans are removed by the names pacman gives now" '"$tool" cleanup clean orphans "$cleanup_revision" && [[ $(<"$cleanup_priv_log") == "/usr/bin/pacman -Rns --noconfirm orphan-app" && $(cleanup_notes) == 1 ]]'
+check "orphans are removed by the names pacman gives now" '"$tool" cleanup clean orphans "$cleanup_revision" && [[ $(<"$cleanup_priv_log") == "/usr/bin/pacman -Rns --noconfirm -- orphan-app" && $(cleanup_notes) == 1 ]]'
 : >"$cleanup_priv_log"
 check "no orphans left means no removal" '! "$tool" cleanup clean orphans "$cleanup_revision" 2>/dev/null; [[ ! -s $cleanup_priv_log ]]'
 : >"$cleanup_priv_log"

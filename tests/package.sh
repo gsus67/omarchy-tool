@@ -1,0 +1,78 @@
+# shellcheck shell=bash
+# Sourced by tests/run.sh after tests/platform.sh (it uses arch_run). Stages
+# the package into a root whose path has a space, as makepkg's $pkgdir could,
+# and checks the tree it leaves.
+# Check expressions expand through eval, so their variables look unused.
+# shellcheck disable=SC2016,SC2034,SC2154
+
+# Run on its own (bash tests/package.sh), it runs the suite it belongs to.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname -- "$0")/run.sh"; fi
+
+pkgroot="$work/pkg root"
+pkgshare="$pkgroot/usr/share/omarchy-tool"
+check "package: the published PKGBUILD stages the checkout" \
+  '(umask 077; bash -c '\''startdir=$1 pkgdir=$2; source "$startdir/PKGBUILD" && package'\'' _ "$repo/packaging" "$pkgroot") && [[ -f $pkgshare/.packaged ]]'
+check "package: staged files are readable and directories traversable with umask 077" \
+  '[[ -z $(find "$pkgroot/usr" \( -type f ! -perm -044 -o -type d ! -perm -055 \) -print -quit) ]]'
+chmod 0700 -- "$pkgtree/modules" "$pkgtree/bin/omarchy-tool"
+chmod 0600 -- "$pkgtree/modules/WindowsDisks.qml"
+private_pkg="$work/private-package"
+check "package: private source modes become readable and keep executability" \
+  '(umask 077; bash "$repo/packaging/stage.sh" "$private_pkg" "$pkgtree") && private_share="$private_pkg/usr/share/omarchy-tool" && [[ $(stat -c %a "$private_share/modules") == 755 && $(stat -c %a "$private_share/modules/WindowsDisks.qml") == 644 && $(stat -c %a "$private_share/bin/omarchy-tool") == 755 ]]'
+check "package: Commons and Ui are real folders in the tree" \
+  '[[ -d $pkgshare/Commons && ! -L $pkgshare/Commons && -f $pkgshare/Commons/qmldir && -d $pkgshare/Ui && ! -L $pkgshare/Ui && -f $pkgshare/Ui/qmldir ]]'
+check "package: stages the dispatcher, installer and shared validation" \
+  '[[ -f $pkgshare/bin/root/root.sh && -f $pkgshare/bin/root/install.sh && -f $pkgshare/bin/root/files.sh && -f $pkgshare/bin/system-helpers.sh && -f $pkgshare/bin/system-trust.sh && -f $pkgshare/bin/system-package.sh && -f $pkgshare/bin/share-paths.sh && -f $pkgshare/bin/localize.sh ]]'
+check "package: no symlink inside the packaged tree" \
+  '[[ -z $(find "$pkgshare" -type l -print -quit) ]]'
+check "package: no tests, CI, docs or packaging in the tree" \
+  '[[ ! -e $pkgshare/tests && ! -e $pkgshare/.github && ! -e $pkgshare/docs && ! -e $pkgshare/packaging && ! -e $pkgshare/README.md && ! -e $pkgshare/.git ]]'
+check "package: nothing in the tree is writable by group or others" \
+  '[[ -z $(find "$pkgroot" -perm /022 ! -type l -print -quit) ]]'
+check "package: commands on PATH lead into the tree" \
+  '[[ $(readlink -f "$pkgroot/usr/bin/omarchy-tool") == "$pkgshare/bin/omarchy-tool" && $(readlink -f "$pkgroot/usr/bin/omarchy-tool-app") == "$pkgshare/bin/omarchy-tool-app" ]]'
+check "package: desktop entry and license are installed" \
+  '[[ $(stat -c %a "$pkgroot/usr/share/applications/omarchy-tool.desktop") == 644 && -f $pkgroot/usr/share/licenses/omarchy-tool/LICENSE ]]'
+check "package: status through /usr/bin says package" \
+  'arch_run "$pkgroot/usr/bin/omarchy-tool" status | jq -e ".platform == {omarchy: false, install: \"package\"}" >/dev/null'
+
+if [[ -x /usr/bin/quickshell ]]; then
+pkg_log="$work/package-load.log"
+QT_QPA_PLATFORM=minimal QT_QPA_PLATFORMTHEME="" QT_STYLE_OVERRIDE=Fusion \
+  OMARCHY_TOOL_QUICKSHELL=/usr/bin/quickshell \
+  timeout 3 "$pkgroot/usr/bin/omarchy-tool-app" >"$pkg_log" 2>&1 || :
+check "package: Quickshell loads the packaged tree" \
+  'grep -q "Configuration Loaded" "$pkg_log" && ! grep -Eq "Failed to load configuration|caused by @" "$pkg_log"'
+else
+  echo "skip - packaged Quickshell configuration: quickshell is not installed"
+fi
+
+desktop="$repo/packaging/omarchy-tool.desktop"
+check "package: desktop entry runs the launcher from PATH" \
+  'grep -qx "Exec=omarchy-tool-app" "$desktop" && grep -qx "Name=Omarchy Tool" "$desktop" && grep -qx "Type=Application" "$desktop" && grep -qx "Icon=preferences-system" "$desktop" && grep -qx "Terminal=false" "$desktop" && grep -qx "Categories=System;Utility;" "$desktop"'
+if command -v desktop-file-validate >/dev/null 2>&1; then
+  check "package: desktop entry validates" 'desktop-file-validate "$desktop"'
+else
+  echo "skip - desktop-file-validate is not installed"
+fi
+pkgbuild_ver=$(bash -c 'source "$1" && printf "%s" "$pkgver"' _ "$repo/packaging/PKGBUILD" 2>/dev/null)
+check "package: PKGBUILD version follows the manifest" \
+  '[[ -n $pkgbuild_ver && $pkgbuild_ver == $(jq -r .version "$repo/manifest.json") ]]'
+check "package: PKGBUILD declares what the tool needs" \
+  'bash -c '\''source "$1" && [[ $arch == any && " ${depends[*]} " == *" quickshell "* && " ${depends[*]} " == *" jq "* && " ${depends[*]} " == *" polkit "* && " ${depends[*]} " == *" hyprland "* && " ${optdepends[*]} " == *"hyprpolkitagent"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
+check "package: packaging files parse" \
+  'bash -n "$repo/packaging/PKGBUILD" && bash -n "$repo/packaging/omarchy-tool.install" && bash -n "$repo/packaging/stage.sh"'
+for readme in README.md README.es.md; do
+  check "docs: $readme explains the PKGBUILD install and the window shortcut" \
+    "grep -q 'packaging/PKGBUILD' \"\$repo/$readme\" && grep -q 'omarchy-tool-app toggle' \"\$repo/$readme\" && grep -q 'omarchy-tool uninstall' \"\$repo/$readme\""
+done
+check "docs: the manifest describes both systems" \
+  'jq -e ".description | test(\"Arch Linux \\\\(Hyprland\\\\)\")" "$repo/manifest.json" >/dev/null'
+check "package: installs the session service for Hyprland graphical logins" \
+  'unit="$pkgroot/usr/lib/systemd/user/omarchy-tool-session.service"; [[ $(readlink "${unit%/*}/graphical-session.target.wants/${unit##*/}") == ../omarchy-tool-session.service ]] && grep -qx "ExecStart=/usr/bin/omarchy-tool session" "$unit" && grep -qx "ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE" "$unit" && grep -qx "After=wayland-session-waitenv.service" "$unit"'
+
+# Run the pacman scriptlet, replacing commands that could touch the host.
+# The removing user's custom XDG, other homes, and checkouts are unknowable
+# to pacman, so removing the package must never delete their shared artifacts.
+check "package: post_remove delegates shared cleanup to the owning user" \
+  'bash -c '\''set -e; rm() { echo deleted >&2; return 99; }; udevadm() { echo reloaded >&2; return 99; }; source "$1"; post_remove'\'' _ "$repo/packaging/omarchy-tool.install" >"$work/post-remove.out" 2>"$work/post-remove.err" && [[ ! -s $work/post-remove.err ]] && grep -q XDG_DATA_HOME "$work/post-remove.out"'
