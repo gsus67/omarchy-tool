@@ -636,27 +636,36 @@ source "$repo/tests/cleanup.sh"
 
 # self-update from an install under Omarchy's plugin folder: a newer commit
 # on the remote gets pulled through Omarchy's updater; an up-to-date one
-# doesn't call it.
+# doesn't call it. Use a complete remote so a shallow PR checkout cannot
+# introduce a second shallow boundary when the remote advances to a merge.
 check "self-update skips a dev checkout" '"$tool" self-update'
 fake_bin="$work/bin"
 mkdir -p "$fake_bin"
 xdg="$work/xdg"
-git clone -q --bare "$repo" "$work/origin.git"
-upstream_ref=$(git -C "$work/origin.git" symbolic-ref HEAD)
-newer=$(git -C "$work/origin.git" rev-parse HEAD)
-older=$(git -C "$work/origin.git" rev-parse HEAD^)
-git -C "$work/origin.git" update-ref "$upstream_ref" "$older"
-git clone -q "$work/origin.git" "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool"
+upstream="$work/update-source"
+git init -q --template= --initial-branch=main "$upstream" &&
+  git -C "$upstream" config user.name 'Omarchy Tool tests' &&
+  git -C "$upstream" config user.email 'tests@example.invalid' &&
+  git -C "$upstream" config commit.gpgSign false &&
+  cp -a -- "$repo"/{bin,i18n} "$upstream/" &&
+  jq '.version = "1.2.3"' "$repo/manifest.json" >"$upstream/manifest.json" &&
+  git -C "$upstream" add . &&
+  git -C "$upstream" commit -qm 'Installed version' &&
+  git clone -q "$upstream" "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" || exit 1
 printf '#!/bin/bash\necho called >>"%s/updater.log"\ngit -C "%s" merge -q --ff-only "@{upstream}"\n' "$work" "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" >"$fake_bin/omarchy-plugin-update"
 printf '#!/bin/bash\necho "$@" >>"%s/notify.log"\n' "$work" >"$fake_bin/omarchy-notification-send"
 chmod +x "$fake_bin/omarchy-plugin-update" "$fake_bin/omarchy-notification-send"
 installed="$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/omarchy-tool"
 XDG_CONFIG_HOME="$xdg" XDG_RUNTIME_DIR="$work" PATH="$fake_bin:$PATH" "$installed" self-update
 check "self-update does nothing when up to date" '[[ ! -e $work/updater.log ]]'
-git -C "$work/origin.git" update-ref "$upstream_ref" "$newer"
+jq '.version = "1.2.4"' "$repo/manifest.json" >"$upstream/manifest.json" &&
+  git -C "$upstream" commit -qam 'New version' || exit 1
+# check reads this variable when it evaluates the assertion below.
+# shellcheck disable=SC2034
+newer=$(git -C "$upstream" rev-parse HEAD) || exit 1
 XDG_CONFIG_HOME="$xdg" XDG_RUNTIME_DIR="$work" PATH="$fake_bin:$PATH" "$installed" self-update
 check "self-update pulls a newer version" '[[ $(git -C "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" rev-parse HEAD) == "$newer" ]]'
-check "self-update notifies" 'grep -q "Omarchy Tool actualizado" "$work/notify.log"'
+check "self-update notifies" 'grep -q "Omarchy Tool actualizado.*1\.2\.4" "$work/notify.log"'
 
 # plugins: lists installed third-party plugins except Omarchy Tool, and turns
 # them on/off through `omarchy plugin`, keeping a widget's place in the bar.

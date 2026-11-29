@@ -5,7 +5,9 @@ docs/superpowers/
 /.tmp
 /.omarchy-tool-test.*/
 
-# makepkg output from packaging/.
+# Package build inputs and output from packaging/.
+/packaging/.build.*/
+/packaging/omarchy-tool-source.tar
 /packaging/src/
 /packaging/pkg/
 /packaging/*.pkg.tar.zst

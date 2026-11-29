@@ -66,13 +66,16 @@ está disponible, compila e instala desde ella con estos comandos.
 ```bash
 git clone --branch v0.0.44 https://github.com/gsus67/omarchy-tool.git
 cd omarchy-tool/packaging
-makepkg -si
+bash build.sh -si
 ```
 
-También puedes ejecutar `makepkg -si` desde `packaging/` en cualquier checkout
-que contenga `packaging/PKGBUILD` y sus fuentes. En cada versión, etiqueta el
-árbol completo con `v<versión>`, igual que en `manifest.json` y `pkgver`, y
-publica esa etiqueta. CI compila el checkout con la misma receta.
+Ejecuta `bash build.sh -si` desde `packaging/` en cualquier checkout que
+contenga `packaging/PKGBUILD` y sus fuentes. El script reúne los archivos del
+paquete de ese checkout en `omarchy-tool-source.tar` y pasa `-si` a `makepkg`.
+Elimina el tar temporal al terminar, incluso si falla la compilación. Usa
+`build.sh` para cada compilación. En cada versión, etiqueta el árbol completo
+con `v<versión>`, igual que en `manifest.json` y `pkgver`, y publica esa
+etiqueta. CI usa el mismo script.
 
 El paquete deja la herramienta en `/usr/share/omarchy-tool`, añade los dos
 comandos a tu `PATH` e instala una entrada de aplicación **Omarchy Tool**. El

@@ -24,10 +24,12 @@ optdepends=(
 )
 install=omarchy-tool.install
 
-# Build from the same checkout that contains this recipe. The release tag
-# identifies the complete tree, including the packaging recipe itself.
-# With no source array, makepkg has no download to verify. Record any checksum
-# of the tagged archive separately, since adding it here changes the archive.
+# build.sh stages the current checkout into this local archive before makepkg.
+# The checkout supplies all the files, so there is no upstream hash to pin.
+source=(omarchy-tool-source.tar)
+noextract=(omarchy-tool-source.tar)
+sha256sums=(SKIP)
+
 package() {
-  bash "$startdir/stage.sh" "$pkgdir" "$startdir/.."
+  tar --no-same-owner -xpf "$srcdir/omarchy-tool-source.tar" -C "$pkgdir"
 }

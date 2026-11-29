@@ -1,8 +1,8 @@
 #!/bin/bash
-# Lays out the system package of omarchy-tool under <destdir>, the way
-# PKGBUILD's package() hands it to pacman.
+# Lays out the system package of omarchy-tool under <destdir> for build.sh
+# to archive and PKGBUILD's package() to unpack.
 #
-#   stage.sh <destdir> <srcdir>
+#   stage.sh <destdir> <checkout>
 #
 #   usr/share/omarchy-tool/            what runs (no tests, CI, docs, packaging)
 #   usr/bin/omarchy-tool{,-app}        links into it; both resolve their tree
@@ -12,7 +12,7 @@
 set -euo pipefail
 
 if (($# != 2)); then
-  printf 'usage: %s <destdir> <srcdir>\n' "${0##*/}" >&2
+  printf 'usage: %s <destdir> <checkout>\n' "${0##*/}" >&2
   exit 2
 fi
 dest=$1

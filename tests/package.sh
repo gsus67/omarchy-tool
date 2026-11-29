@@ -1,17 +1,64 @@
 # shellcheck shell=bash
-# Sourced by tests/run.sh after tests/platform.sh (it uses arch_run). Stages
-# the package into a root whose path has a space, as makepkg's $pkgdir could,
-# and checks the tree it leaves.
+# Sourced by tests/run.sh after tests/platform.sh (it uses arch_run). Checks
+# the file tree the build script and PKGBUILD hand to makepkg.
 # Check expressions expand through eval, so their variables look unused.
 # shellcheck disable=SC2016,SC2034,SC2154
 
 # Run on its own (bash tests/package.sh), it runs the suite it belongs to.
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname -- "$0")/run.sh"; fi
 
-pkgroot="$work/pkg root"
-pkgshare="$pkgroot/usr/share/omarchy-tool"
-check "package: the published PKGBUILD stages the checkout" \
-  '(umask 077; bash -c '\''startdir=$1 pkgdir=$2; source "$startdir/PKGBUILD" && package'\'' _ "$repo/packaging" "$pkgroot") && [[ -f $pkgshare/.packaged ]]'
+pkgbuild_bin="$work/pkgbuild-bin"
+mkdir -p -- "$pkgbuild_bin"
+# Reproduce makepkg's local source link and run the real package() under fakeroot.
+cat >"$pkgbuild_bin/makepkg" <<'FAKE'
+#!/bin/bash
+set -euo pipefail
+umask 022
+source ./PKGBUILD
+archive=omarchy-tool-source.tar
+if [[ ${#source[@]} != 1 || ${source[0]} != "$archive" ||
+      ${#noextract[@]} != 1 || ${noextract[0]} != "$archive" ||
+      ${#sha256sums[@]} != 1 || ${sha256sums[0]} != SKIP ]]; then
+  printf 'PKGBUILD must declare the local archive, noextract and its SKIP checksum\n' >&2
+  exit 1
+fi
+[[ -f $archive ]]
+if [[ ${1:-} == --test-failure ]]; then exit 42; fi
+
+mkdir -p -- "$srcdir" "$pkgdir"
+ln -s -- "$PWD/$archive" "$srcdir/$archive"
+# Symlinks have no meaningful write permission, but still need root ownership.
+LC_ALL=C tar --numeric-owner -tvf "$archive" | awk '
+  $2 != "0/0" || ($1 !~ /^l/ && (substr($1, 6, 1) == "w" || substr($1, 9, 1) == "w"))
+  END { if (!NR) exit 1 }
+' >"$srcdir/unsafe-archive-members"
+fakeroot -- bash -euo pipefail -c '
+  source "$1"
+  cd -- "$srcdir"
+  package
+  find "$pkgdir" \( ! -uid 0 -o ! -gid 0 -o \( ! -type l -perm /022 \) \) \
+    -printf "%U:%G %m %P\n"
+' _ "$PWD/PKGBUILD" >"$srcdir/unsafe-package-members"
+FAKE
+chmod 700 -- "$pkgbuild_bin/makepkg"
+package_source="$pkgtree/packaging/omarchy-tool-source.tar"
+chmod 0777 -- "$pkgtree/modules"
+chmod 0666 -- "$pkgtree/modules/WindowsDisks.qml"
+for package_umask in 000 077; do
+  pkgroot="$work/pkg root/$package_umask"
+  pkgshare="$pkgroot/usr/share/omarchy-tool"
+  pkg_sources="$work/pkg sources/$package_umask"
+  check "package: the build script and PKGBUILD stage the checkout with umask $package_umask" \
+    '(umask "$package_umask"; PATH="$pkgbuild_bin:$PATH" srcdir="$pkg_sources" pkgdir="$pkgroot" bash "$pkgtree/packaging/build.sh") && [[ -f $pkgshare/.packaged ]]'
+  check "package: archive members are root-owned and protected with umask $package_umask" \
+    'diff -u /dev/null "$pkg_sources/unsafe-archive-members"'
+  check "package: extracted tree is root-owned and protected with umask $package_umask" \
+    'diff -u /dev/null "$pkg_sources/unsafe-package-members"'
+  check "package: build removes the source archive with umask $package_umask" \
+    '[[ ! -e $package_source && ! -L $package_source ]]'
+done
+check "package: build removes the source archive on makepkg failure" \
+  '(rc=0; PATH="$pkgbuild_bin:$PATH" bash "$pkgtree/packaging/build.sh" --test-failure || rc=$?; [[ $rc == 42 && ! -e $package_source && ! -L $package_source ]])'
 check "package: staged files are readable and directories traversable with umask 077" \
   '[[ -z $(find "$pkgroot/usr" \( -type f ! -perm -044 -o -type d ! -perm -055 \) -print -quit) ]]'
 chmod 0700 -- "$pkgtree/modules" "$pkgtree/bin/omarchy-tool"
@@ -61,7 +108,7 @@ check "package: PKGBUILD version follows the manifest" \
 check "package: PKGBUILD declares what the tool needs" \
   'bash -c '\''source "$1" && [[ $arch == any && " ${depends[*]} " == *" quickshell "* && " ${depends[*]} " == *" jq "* && " ${depends[*]} " == *" polkit "* && " ${depends[*]} " == *" hyprland "* && " ${optdepends[*]} " == *"hyprpolkitagent"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: packaging files parse" \
-  'bash -n "$repo/packaging/PKGBUILD" && bash -n "$repo/packaging/omarchy-tool.install" && bash -n "$repo/packaging/stage.sh"'
+  'bash -n "$repo/packaging/PKGBUILD" && bash -n "$repo/packaging/omarchy-tool.install" && bash -n "$repo/packaging/build.sh" && bash -n "$repo/packaging/stage.sh"'
 for readme in README.md README.es.md; do
   check "docs: $readme explains the PKGBUILD install and the window shortcut" \
     "grep -q 'packaging/PKGBUILD' \"\$repo/$readme\" && grep -q 'omarchy-tool-app toggle' \"\$repo/$readme\" && grep -q 'omarchy-tool uninstall' \"\$repo/$readme\""

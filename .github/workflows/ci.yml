@@ -18,20 +18,18 @@ jobs:
     container: archlinux:latest
     steps:
       - name: Install test tools
-        run: pacman -Syu --noconfirm --needed bash jq python nodejs gawk sed coreutils findutils util-linux diffutils git shadow qt6-declarative quickshell desktop-file-utils
+        run: pacman -Syu --noconfirm --needed bash jq python nodejs gawk sed coreutils findutils util-linux diffutils git shadow fakeroot qt6-declarative quickshell desktop-file-utils
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
       # As root the scripts ignore the test overrides on purpose, so the tests
       # run as a normal user with a home under /home, like on a real install.
-      # The self-update test clones this checkout, so it needs a branch and a
-      # repository the test user may read.
-      - name: Test user and local branch
+      # Packaging and other fixtures read the checkout as the test user.
+      - name: Test user
         run: |
           useradd -m -d /home/ci ci
-          git config --system --add safe.directory '*'
-          git checkout -q -B ci
+          git config --system --add safe.directory "$PWD"
       - name: Unit, lifecycle, feedback and QML security checks
         run: runuser -u ci -- python -B -m unittest discover -s tests -v
       - name: Backend tests
@@ -78,7 +76,20 @@ jobs:
           test "$GITHUB_REF_NAME" = "v$(jq -er .version manifest.json)"
       - name: Build the package
         working-directory: packaging
-        run: runuser -u builder -- makepkg --noconfirm
+        run: runuser -u builder -- bash build.sh --noconfirm
+      - name: Check package ownership and permissions
+        shell: bash
+        working-directory: packaging
+        run: |
+          for package in ./*.pkg.tar.zst; do
+            LC_ALL=C.UTF-8 bsdtar --numeric-owner -tvf "$package" | awk '
+              $3 != "0" || $4 != "0" || ($1 !~ /^l/ && (substr($1, 6, 1) == "w" || substr($1, 9, 1) == "w")) {
+                print "Unexpected package ownership or permissions: " $0 > "/dev/stderr"
+                invalid = 1
+              }
+              END { exit (invalid || !NR) }
+            '
+          done
       - name: Lint the package
         shell: bash
         working-directory: packaging
@@ -105,7 +116,7 @@ jobs:
         with:
           persist-credentials: false
       - name: ShellCheck (errors)
-        run: shellcheck --severity=error --shell=bash bin/*.sh bin/omarchy-tool bin/omarchy-tool-app bin/exe-thumbnailer bin/modules/*.sh tests/*.sh packaging/stage.sh packaging/PKGBUILD packaging/omarchy-tool.install
+        run: shellcheck --severity=error --shell=bash bin/*.sh bin/omarchy-tool bin/omarchy-tool-app bin/exe-thumbnailer bin/modules/*.sh tests/*.sh packaging/*.sh packaging/PKGBUILD packaging/omarchy-tool.install
 
   codeql:
     name: CodeQL (${{ matrix.language }})

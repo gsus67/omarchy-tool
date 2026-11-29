@@ -75,13 +75,16 @@ available, build and install from it as follows.
 ```bash
 git clone --branch v0.0.44 https://github.com/gsus67/omarchy-tool.git
 cd omarchy-tool/packaging
-makepkg -si
+bash build.sh -si
 ```
 
-You can also run `makepkg -si` from `packaging/` in any checkout containing
-`packaging/PKGBUILD` and its source files. For each release, tag the completed
+Run `bash build.sh -si` from `packaging/` in any checkout containing
+`packaging/PKGBUILD` and its source files. The script snapshots the package
+files from that checkout into `omarchy-tool-source.tar` and passes `-si` to
+`makepkg`. It removes the temporary archive when the build finishes, including
+on failure. Use `build.sh` for each build. For each release, tag the completed
 tree `v<version>`, matching `manifest.json` and `pkgver`, and publish that tag.
-CI builds the checkout using the same recipe.
+CI uses the same build script.
 
 The package puts the tool in `/usr/share/omarchy-tool`, adds the two commands to
 your `PATH`, and installs an **Omarchy Tool** application entry. Its user service
