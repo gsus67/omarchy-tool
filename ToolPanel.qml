@@ -369,7 +369,7 @@ Scope {
               Button {
                 id: backButton
                 visible: root.current !== null
-                iconText: "󰁍"
+                iconText: "←"
                 foreground: root.barForeground
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter

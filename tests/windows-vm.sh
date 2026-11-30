@@ -41,6 +41,13 @@ esac
 if [[ ${VM_TEST_SWAP_SOURCE:-0} == 1 ]]; then
   sed -i '1c 0.0.44' "$OMARCHY_TOOL_SYSTEM_DIR/SOURCE"
 fi
+if [[ ${VM_TEST_AUTH_RECOVERY:-0} == 1 && ${5:-} == windows-vm && ${6:-} == write-compose ]]; then
+  printf 'write-compose\n' >>"$VM_TEST_WORK/auth"
+  if [[ ! -f $VM_TEST_WORK/agent ]]; then
+    printf '%s\n' 'Error executing command as another user: No authentication agent found.' >&2
+    exit 127
+  fi
+fi
 printf '%s\n' "$*" >>"$VM_TEST_WORK/argv"
 exec "$@"
 FAKE
@@ -48,9 +55,9 @@ cat >"$work/bin/pacman" <<'FAKE'
 #!/bin/bash
 set -eu
 case $1 in
-  -Q) [[ $2 == docker || -f $VM_TEST_WORK/packages ]] ;;
-  -S) [[ $* == '-S --needed --noconfirm docker-compose freerdp nftables' ]] && touch "$VM_TEST_WORK/packages" ;;
-  -R) [[ $* == '-R --noconfirm docker-compose freerdp nftables' ]] && rm "$VM_TEST_WORK/packages" ;;
+  -Q) [[ ${VM_TEST_PREINSTALLED:-0} == 1 || -f $VM_TEST_WORK/packages ]] ;;
+  -S) [[ $* == '-S --needed --noconfirm docker docker-compose freerdp nftables' ]] && touch "$VM_TEST_WORK/packages" ;;
+  -R) [[ $* == '-R --noconfirm docker docker-compose freerdp nftables' ]] && rm "$VM_TEST_WORK/packages" ;;
   *) exit 77 ;;
 esac
 FAKE
@@ -66,6 +73,9 @@ cat >"$work/bin/systemctl" <<'FAKE'
 #!/bin/bash
 set -eu
 case $* in
+  '--user start hyprpolkitagent.service')
+    printf 'start agent\n' >>"$VM_TEST_WORK/auth"
+    touch "$VM_TEST_WORK/agent" ;;
   'enable --now docker.socket'|'daemon-reload') ;;
   'enable --quiet omarchy-tool-windows-firewall.service')
     grep -Fxq 'ExecStart=/usr/bin/bash /usr/local/lib/omarchy-tool/root.sh windows-vm firewall-boot' \
@@ -159,9 +169,11 @@ else
   exec /usr/bin/findmnt "$@"
 fi
 FAKE
-cat >"$work/bin/xdg-open" <<'FAKE'
+cat >"$work/bin/gio" <<'FAKE'
 #!/bin/bash
-exit 0
+[[ $# == 2 && $1 == open && $2 == 'http://127.0.0.1:8006/?resize=scale' ]] || exit 77
+printf '%s\n' "$2" >>"$VM_TEST_WORK/browser"
+exit "${VM_TEST_BROWSER_RC:-0}"
 FAKE
 cat >"$work/bin/secret-tool" <<'FAKE'
 #!/bin/bash
@@ -183,6 +195,8 @@ FAKE
 cat >"$work/bin/xfreerdp3" <<'FAKE'
 #!/bin/bash
 set -eu
+[[ ! -v WLOG_FILTER ]] || exit 1
+[[ ${WLOG_APPENDER:-} == CONSOLE && ${WLOG_LEVEL:-} == OFF ]]
 [[ ! -v vm_password ]]
 [[ $* == /args-from:stdin ]]
 printf '%s\n' "$*" >>"$VM_TEST_WORK/argv"
@@ -219,13 +233,16 @@ if "$tool" windows-vm install 4 2 64; then exit 1; fi
 [[ ! -e $compose && ! -e $work/packages ]]
 rm "$OMARCHY_TOOL_COMPOSE"
 printf 'foreign:other\n' >"$work/container"
-if "$tool" windows-vm install 4 2 64; then exit 1; fi
-[[ ! -e $compose ]]
+if VM_TEST_PREINSTALLED=1 "$tool" windows-vm install 4 2 64; then exit 1; fi
+[[ ! -e $compose && ! -e $work/packages ]]
 rm "$work/container"
 
 # Start with no protected helpers, even if the failed prepare installed them.
 rm -rf -- "$OMARCHY_TOOL_SYSTEM_DIR"
-env -u XDG_CONFIG_HOME "$tool" windows-vm install 4 2 64
+env -u XDG_CONFIG_HOME WAYLAND_DISPLAY=wayland-test VM_TEST_AUTH_RECOVERY=1 "$tool" windows-vm install 4 2 64
+diff -u <(printf '%s\n' write-compose 'start agent' write-compose) "$work/auth"
+[[ -f $work/packages ]]
+diff -u <(printf '%s\n' docker docker-compose freerdp nftables) "$OMARCHY_TOOL_VM_DIR/packages"
 
 # Model the dedicated bridge and redirect only the RDP probe to an accepted
 # loopback connection. Use pipes with identical stream behavior in sandboxes.
@@ -298,7 +315,8 @@ def check(label, running, ready, response=b""):
         status = modules["windows-vm"]
         assert modules["usb-windows"]["vmRunning"] is False, label
         summary = "En marcha" if running else "Instalada"
-        assert status["installed"] and (status["running"], status["rdpReady"], status["summary"]) == (
+        assert status["installed"] and status["rdpClient"]
+        assert (status["running"], status["rdpReady"], status["summary"]) == (
             running, ready, summary), (label, status)
         assert sent.read(len(request)) == (request if running else b""), label
 
@@ -312,6 +330,41 @@ check("valid RDP confirm", True, True, confirm)
 port.unlink()
 check("stopped after removing the endpoint", False, False)
 PY
+# During the download there is a bridge endpoint and no QEMU PID. Run the
+# command also used by the desktop entry and require it to open the console.
+ln -s -- ../../veth0/brport "$bridge/veth0"
+before=$(wc -l <"$work/argv")
+failed=0
+if VM_TEST_BROWSER_RC=3 "$tool" windows-vm console 2>"$work/error" ||
+   ! grep -Fq 'http://127.0.0.1:8006/' "$work/error" ||
+   ! grep -Fq 'Install Chromium' "$work/error"; then
+  printf 'Console launch did not explain the missing browser\n' >&2
+  failed=1
+fi
+: >"$work/browser"
+"$tool" windows-vm launch
+if ! grep -Fxq 'http://127.0.0.1:8006/?resize=scale' "$work/browser" ||
+   tail -n "+$((before + 1))" "$work/argv" | grep -Fq -- '--env-file /dev/null up'; then
+  printf 'Launch during the download did not open the console without Compose up\n' >&2
+  failed=1
+fi
+((failed == 0))
+# A running container must also have its Compose mounts corrected if a disk disappears.
+export OMARCHY_TOOL_SHARE_BASES="$work/mnt"
+mkdir -- "$OMARCHY_TOOL_SHARE_BASES"
+missing_disk="$OMARCHY_TOOL_SHARE_BASES/disconnected disk"
+mkdir -m 700 -- "$missing_disk"
+bash "$repo/bin/compose-edit.sh" --share "$missing_disk"
+grep -Fq -- "$missing_disk" "$compose"
+rmdir -- "$missing_disk"
+before=$(wc -l <"$work/argv")
+if ! "$tool" windows-vm launch --no-rdp ||
+   grep -Fq -- "$missing_disk" "$compose" ||
+   ! tail -n "+$((before + 1))" "$work/argv" | grep -Fq -- '--env-file /dev/null up -d'; then
+  printf 'Launch did not remove the missing disk and restart the running container\n' >&2
+  exit 1
+fi
+rm -- "$bridge/veth0"
 unset OMARCHY_TOOL_VM_NET
 
 [[ ! -e $vm_cert && -f $certs/127.0.0.1_3390.pem && -f $certs/192.0.2.5_3389.pem ]]
@@ -391,10 +444,9 @@ tail -n "+$((before + 1))" "$work/argv" | awk '
   END { exit !started }
 '
 # A mounted extra can be empty even when the path and mount are valid.
-export OMARCHY_TOOL_SHARE_BASES="$work/mnt"
 disk2="$work/mnt/second disk"
 disk3="$work/mnt/third disk"
-mkdir -p -m 700 -- "$disk2" "$disk3"
+mkdir -m 700 -- "$disk2" "$disk3"
 bash "$repo/bin/compose-edit.sh" --share "$disk2" --share "$disk3"
 for disk in "$disk2" "$disk3"; do
   other=$disk3
@@ -484,7 +536,8 @@ for rdp_failure in 1 145; do
 done
 # Changing the Compose file during RDP must not invalidate this installation.
 compose_inode=$(stat -c %i -- "$compose")
-printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_ACTION=add-usb VM_TEST_RDP_RC=12 "$tool" windows-vm rdp Tester --stdin
+printf '%s\n' 'fixture secret with spaces!' | WLOG_FILTER='com.freerdp:DEBUG' \
+  VM_TEST_RDP_ACTION=add-usb VM_TEST_RDP_RC=12 "$tool" windows-vm rdp Tester --stdin
 [[ $(stat -c %i -- "$compose") != "$compose_inode" ]]
 [[ -f $work/vault ]] || { printf 'Compose edit blocked storage in the keyring\n' >&2; exit 1; }
 compose_inode=$(stat -c %i -- "$compose")
@@ -500,7 +553,7 @@ printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_ACTION=reinstall "$too
 # An older installation with no ID file can still store its credentials.
 rm -- "$install_stamp"
 printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_ACTION=add-usb "$tool" windows-vm rdp Tester --stdin
-"$tool" windows-vm rdp Tester
+WLOG_FILTER='' "$tool" windows-vm rdp Tester
 [[ -f $work/rdp && -f $work/vault ]]
 export OMARCHY_TOOL_VM_PID=""
 if grep -rqF 'fixture secret with spaces!' "$work/argv" "$work/priv" "$OMARCHY_TOOL_VM_DIR" "$HOME" "$OMARCHY_TOOL_STATE_DIR"; then
@@ -514,7 +567,8 @@ if "$tool" windows-vm remove </dev/null; then exit 1; fi
 touch "$vm_cert"
 "$tool" windows-vm remove --keep-data
 [[ -f $storage/windows.img && -f $shared/file-from-windows && ! -e $compose && ! -e $work/vault &&
-   -f $work/packages && ! -e $vm_cert && -f $certs/127.0.0.1_3390.pem ]]
+   -f $work/packages && -f $certs/127.0.0.1_3390.pem ]]
+[[ -f $vm_cert ]] || { printf 'Keeping the VM disk removed its RDP certificate\n' >&2; exit 1; }
 [[ ! -e $work/firewall-table && ! -e $work/firewall-enabled && ! -e $OMARCHY_TOOL_VM_RUN/ready ]]
 "$tool" status | jq -e '.modules["windows-vm"].retained' >/dev/null
 rmdir "$HOME/Windows" 2>/dev/null || rm -r "$HOME/Windows"
@@ -648,4 +702,11 @@ rm -- "$OMARCHY_TOOL_COMPOSE"
 VM_TEST_FREE_GIB=10 "$tool" status | jq -e '.modules["windows-vm"] | (.hasStorage == false) and (.retained == false) and .freeGiB == 10' >/dev/null
 if VM_TEST_FREE_GIB=10 "$tool" windows-vm install 4 2 64; then exit 1; fi
 VM_TEST_FREE_GIB=74 "$tool" windows-vm install 4 2 64
+touch "$storage/windows.img" "$vm_cert"
+if OMARCHY_TOOL_PRIV=false "$tool" windows-vm remove --delete-data; then exit 1; fi
+[[ -f $storage/windows.img && -f $compose && -f $vm_cert ]]
+XDG_CONFIG_HOME='' "$tool" windows-vm remove --delete-data
+[[ ! -e $storage && ! -e $compose ]]
+[[ ! -e $vm_cert ]] || { printf 'Deleting the VM disk kept its RDP certificate\n' >&2; exit 1; }
+[[ -f $certs/127.0.0.1_3390.pem && -f $certs/192.0.2.5_3389.pem ]]
 printf 'Windows VM fixtures passed\n'

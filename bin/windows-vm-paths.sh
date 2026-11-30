@@ -54,8 +54,7 @@ windows_vm_extra_shares() {
 
 windows_vm_clear_certificate() {
   ((EUID != 0)) || return 1
-  local config=${XDG_CONFIG_HOME-$HOME/.config}
-  [[ -n $config ]] || return 0
+  local config=${XDG_CONFIG_HOME:-$HOME/.config}
   # FreeRDP 3 stores each server pin in its own PEM file.
   if python3 -I - "$config" "$HOME" 2>/dev/null <<'PY'
 import os

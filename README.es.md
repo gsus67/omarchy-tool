@@ -19,9 +19,10 @@ El panel, sus módulos, estados y avisos siguen automáticamente el idioma del s
   Linux puro con Hyprland (no hay soporte para otros compositores). Sin Omarchy
   se ocultan **Plugins** y las entradas del menú de Omarchy.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) y `udev`, incluidos en
-  Omarchy; en Arch puro los declara el paquete. Sin Omarchy, para pedir la
-  contraseña hace falta un agente de polkit como `hyprpolkitagent`, arrancado
-  con Hyprland. **Iconos de .exe** instala `icoutils` si falta y usa `python3` del sistema.
+  Omarchy. El paquete de Arch incluye estas dependencias y `hyprpolkitagent`.
+  Si polkit indica que falta un agente en la sesión gráfica, Omarchy Tool
+  arranca su servicio de usuario y reintenta una vez. **Iconos de .exe**
+  instala `icoutils` si falta y usa `python3` del sistema.
 - **Abrir .exe con Proton** necesita el repositorio `multilib` habilitado. Instala
   `umu-launcher` si falta y usa `xdg-mime`, `notify-send` y la sesión de usuario
   de systemd. Nunca modifica `pacman.conf`.
@@ -57,11 +58,11 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-El paquete se distribuye desde este repositorio. Si la etiqueta `v0.0.45`
-está disponible, compila e instala desde ella con estos comandos.
+Este árbol compila la versión **0.0.46**. Clona el repositorio para compilar
+e instalar la versión de su rama predeterminada.
 
 ```bash
-git clone --branch v0.0.45 https://github.com/gsus67/omarchy-tool.git
+git clone https://github.com/gsus67/omarchy-tool.git
 cd omarchy-tool/packaging
 bash build.sh -si
 ```
@@ -69,26 +70,28 @@ bash build.sh -si
 Ejecuta `bash build.sh -si` desde `packaging/` en cualquier checkout que
 contenga `packaging/PKGBUILD` y sus fuentes. El script reúne los archivos del
 paquete de ese checkout en `omarchy-tool-source.tar` y pasa `-si` a `makepkg`.
-Elimina el tar temporal al terminar, incluso si falla la compilación. Usa
-`build.sh` para cada compilación. En cada versión, etiqueta el árbol completo
-con `v<versión>`, igual que en `manifest.json` y `pkgver`, y publica esa
-etiqueta. CI usa el mismo script.
+Elimina el tar temporal al terminar, incluso si falla la compilación. CI usa
+el mismo script.
 
 El paquete deja la herramienta en `/usr/share/omarchy-tool`, añade los dos
-comandos a tu `PATH` e instala una entrada de aplicación **Omarchy Tool**. El
-servicio de usuario aplica los ajustes al iniciar sesión y vigila los eventos USB
-de Windows con la ventana cerrada. Arranca automáticamente en sesiones de
+comandos a tu `PATH` e instala una entrada de aplicación **Omarchy Tool**.
+Ábrela desde el lanzador de aplicaciones. Al abrirla en una sesión UWSM activa
+se inicia el servicio de usuario, incluso si instalaste el paquete después
+de iniciar sesión. El servicio aplica los ajustes y vigila los eventos USB
+de Windows con la ventana cerrada. También arranca automáticamente en sesiones de
 Hyprland que activan `graphical-session.target` y exportan
-`HYPRLAND_INSTANCE_SIGNATURE` al gestor de usuario, como hace UWSM. Desde una
-de esas sesiones, arráncalo con `systemctl --user start omarchy-tool-session.service`.
+`HYPRLAND_INSTANCE_SIGNATURE` al gestor de usuario, como hace UWSM. Para
+arrancarlo manualmente, ejecuta `systemctl --user start omarchy-tool-session.service`.
 Si arrancas Hyprland directamente sin ese objetivo, añade
 `exec-once = omarchy-tool session` a `hyprland.conf` (o su equivalente en Lua).
 
-Los paquetes opcionales activan más módulos: `hyprpolkitagent` (contraseñas),
-`networkmanager` (**Red por adaptador**), `nautilus nautilus-python gtk4
-libadwaita` (**Discos en mosaicos**), `icoutils` (**Iconos de .exe**),
-`umu-launcher` (**Abrir .exe con Proton**) y `libnotify` (avisos). Para
-actualizar, compila la versión nueva del mismo modo.
+El paquete incluye Chromium para la consola de Windows y los periféricos del
+navegador, Nautilus y sus enlaces para Python para la vista de discos y las
+miniaturas de .exe, y `pacman-contrib` para limpiar la caché de paquetes.
+**Red por adaptador** requiere que NetworkManager esté en marcha.
+**Abrir .exe con Proton** necesita el repositorio `multilib` para instalar
+`umu-launcher` desde la app. Para actualizar, compila la versión nueva del
+mismo modo. [Historial de cambios](CHANGELOG.md)
 
 Desinstalar lleva dos pasos, porque pacman no puede limpiar tu carpeta personal:
 
@@ -176,8 +179,8 @@ Instala esta función para abrir Archivos en **Este equipo**, con los discos en 
 barra de ocupación y espacio libre y total. Al abrir un disco navegas normalmente
 en Nautilus; las carpetas abiertas por su ruta mantienen su destino.
 
-Requiere Nautilus 50/51, `nautilus-python`, GTK4 y libadwaita (dependencias
-opcionales del paquete de Arch). Después de activar,
+Requiere Nautilus 50/51, `nautilus-python`, GTK4 y libadwaita, incluidos como
+dependencias del paquete de Arch. Después de activar,
 cierra las ventanas de Archivos y vuelve a abrirlo. No pide contraseña, instala
 paquetes ni interrumpe operaciones de archivos. Al desactivar o desinstalar se
 retiran la extensión y el acceso añadido, conservando marcadores y cambios del
@@ -189,17 +192,19 @@ huella y pruebas en [Discos en mosaicos](docs/DISK_TILES.md).
 Abre **Windows › Máquina virtual de Windows**, elige RAM, núcleos y tamaño de
 disco y pulsa **Instalar**. Necesitas un equipo x86-64 con KVM y `/dev/net/tun`.
 El panel muestra el espacio libre y reserva 10 GiB más para la descarga.
-El disco de la VM se guarda en `/var/lib/omarchy-tool/windows/storage`. El paquete
-instala `docker`, `docker-compose`, `nftables` y `freerdp` si faltan, con autorización de
+El disco de la VM se guarda en `/var/lib/omarchy-tool/windows/storage`. El botón
+**Instalar** instala `docker`, `docker-compose`, `nftables` y `freerdp` si faltan, con autorización de
 polkit. Las acciones de Docker usan `pkexec`. Si existe una instalación de
 Windows de Omarchy, se rechaza la instalación.
 
-Abre la consola local en el navegador y completa la instalación de Windows.
-Crea tu cuenta y contraseña dentro de la VM. Si el instalador no
+Abre la consola local en `http://127.0.0.1:8006/` y completa la instalación de
+Windows. Elige Windows 11 Pro, Education o Enterprise para usar Escritorio
+remoto. Windows Home carece de servidor de Escritorio remoto. Crea tu cuenta
+y contraseña dentro de la VM. Si el instalador no
 detecta el disco o la red, busca `$WinPEDriver$\vioscsi` o `$WinPEDriver$\NetKVM`
 en la unidad de instalación auxiliar y carga el controlador correspondiente.
-Activa **Escritorio remoto** con autenticación a nivel de red (NLA) en Windows 11
-Pro. Conéctate desde el panel o ejecuta `omarchy-tool windows-vm rdp USUARIO` en un
+Activa **Escritorio remoto** con autenticación a nivel de red (NLA) en Windows.
+Conéctate desde el panel o ejecuta `omarchy-tool windows-vm rdp USUARIO` en un
 terminal. Con Secret Service activo y `secret-tool` (de `libsecret`), la
 herramienta guarda la contraseña de RDP en el llavero tras una sesión correcta.
 Si no hay llavero, escríbela en cada conexión. La instalación y RDP evitan

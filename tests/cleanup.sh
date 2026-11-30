@@ -1,7 +1,10 @@
 # shellcheck shell=bash
 # Sourced by run.sh: the cleanup module with fake system commands and folders.
 # Nothing here reaches pacman, the journal or the real coredumps.
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname -- "$0")/run.sh"; fi
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
+  exit 1
+fi
 
 cleanup_root="$work/cleanup"
 cleanup_fake_bin="$cleanup_root/bin"

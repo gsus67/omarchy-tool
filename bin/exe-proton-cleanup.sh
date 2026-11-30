@@ -26,7 +26,9 @@ if [[ -f $helper_dir/umu-installed && ! -L $helper_dir/umu-installed ]]; then
   source "$library_dir/system-helpers.sh"
   system_run proton-package remove --owned
 fi
-python3 "$helper_dir/mime.py" remove "$helper_dir"
+if [[ -e $helper_dir/defaults.json ]]; then
+  python3 "$helper_dir/mime.py" remove "$helper_dir"
+fi
 if [[ -f $helper_dir/downloaded && -f $helper_dir/compat-dirs ]]; then
   while IFS= read -r version; do
     name=${version##*/}

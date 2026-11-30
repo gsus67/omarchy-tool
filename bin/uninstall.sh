@@ -135,7 +135,11 @@ if [[ $own_vm == true ]]; then rm -f -- "$vm_desktop" || exit 1; fi
 rm -f -- "${OMARCHY_TOOL_THUMBNAILERS_DIR:-$data_home/thumbnailers}/omarchy-tool-exe.thumbnailer"
 if [[ -d $state_dir/exe-proton ]]; then
   rm -f -- "$state_dir/exe-proton/umu-installed" || exit 1
-  bash "$state_dir/exe-proton/cleanup.sh" || exit 1
+  # Setup copies cleanup.sh before changing MIME defaults or queuing GE-Proton.
+  if [[ -f $state_dir/exe-proton/cleanup.sh || -e $state_dir/exe-proton/defaults.json ||
+        -e $state_dir/exe-proton/queued || -e $state_dir/exe-proton/downloaded ]]; then
+    bash "$state_dir/exe-proton/cleanup.sh" || exit 1
+  fi
 fi
 
 # The extension and bookmark are user-owned; keep the ledger on any failure.

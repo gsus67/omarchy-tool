@@ -5,11 +5,33 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
 
 NAME = "omarchy-tool-disk-tiles.py"
+
+
+def language():
+    locale = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "en")
+    return "es" if re.split(r"[_\-.]", locale.lower(), maxsplit=1)[0] == "es" else "en"
+
+
+def report_error(error):
+    lang = language()
+    base = Path(__file__).resolve().parent.parent
+    # Source-tree helper and the copy kept next to the cached uninstaller.
+    catalog = base / "i18n/messages.json"
+    if not catalog.is_file():
+        catalog = base / "messages.json"
+    try:
+        labels = json.loads(catalog.read_text(encoding="utf-8")).get(lang, {})
+    except (OSError, ValueError):
+        labels = {}
+    title = "Discos en mosaicos" if lang == "es" else labels.get("Discos en mosaicos", "Disk tiles")
+    message = str(error)
+    print(f"{title}: {labels.get(message, message)}", file=sys.stderr)
 
 
 def locations():
@@ -55,10 +77,9 @@ def probe():
     result = subprocess.run(["pacman", "-Q", "nautilus", "nautilus-python"], capture_output=True, text=True, timeout=5)
     if result.returncode:
         raise ValueError("Nautilus and nautilus-python are required")
-    import re
     version = re.search(r"\b(\d+)\.", result.stdout)
-    if result.returncode or not version or not 50 <= int(version[1]) <= 51:
-        raise ValueError("Discos en mosaicos supports Nautilus 50 and 51")
+    if not version or not 50 <= int(version[1]) <= 51:
+        raise ValueError("Nautilus 50 or 51 is required")
     # No display initialization and no installer: just check the shipped bindings.
     subprocess.run([sys.executable, "-B", "-c",
                     "import gi; gi.require_version('Nautilus','4.1'); "
@@ -83,9 +104,7 @@ def enable(state, source):
         before = bookmark.read_bytes() if bookmark.exists() else b""
         has_computer = any(line.split(maxsplit=1)[0] == b"computer:///"
                            for line in before.splitlines() if line.strip())
-        spanish = (os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES")
-                   or os.environ.get("LANG", "en")).lower().startswith("es")
-        line = ("computer:/// " + ("Este equipo" if spanish else "This PC") + "\n").encode()
+        line = ("computer:/// " + ("Este equipo" if language() == "es" else "This PC") + "\n").encode()
         owned = {"extension": str(extension), "bookmark": str(bookmark),
                  "bookmark_existed": bookmark.exists(),
                  "before": base64.b64encode(before).decode(),
@@ -216,5 +235,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, ValueError, subprocess.SubprocessError) as error:
-        print(f"Discos en mosaicos: {error}", file=sys.stderr)
+        report_error(error)
         sys.exit(1)

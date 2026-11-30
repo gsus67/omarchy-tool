@@ -26,9 +26,10 @@ paths stay the same so existing shortcuts keep working.
   Arch Linux with Hyprland (other compositors are not supported). Without
   Omarchy, **Plugins** and Omarchy's menu entries are hidden.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) and `udev`, all part of
-  a standard Omarchy install; the package declares them on plain Arch. Without
-  Omarchy, password prompts need a polkit agent such as `hyprpolkitagent`,
-  running with Hyprland. The **.exe icons** module installs `icoutils`
+  a standard Omarchy install. The Arch package includes these dependencies and
+  `hyprpolkitagent`. If polkit reports a missing agent in the graphical session,
+  Omarchy Tool starts the agent's user service and retries once.
+  The **.exe icons** module installs `icoutils`
   if it is missing; its cache cleanup uses the system's `python3`.
 - **Open .exe with Proton** needs the `multilib` repository enabled. It installs
   `umu-launcher` if missing and uses `xdg-mime`, `notify-send` and the systemd
@@ -67,11 +68,11 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-The package is distributed through this repository. If the `v0.0.45` tag is
-available, build and install from it as follows.
+This checkout builds version **0.0.46**. Clone the repository to build and
+install the version on its default branch.
 
 ```bash
-git clone --branch v0.0.45 https://github.com/gsus67/omarchy-tool.git
+git clone https://github.com/gsus67/omarchy-tool.git
 cd omarchy-tool/packaging
 bash build.sh -si
 ```
@@ -80,25 +81,26 @@ Run `bash build.sh -si` from `packaging/` in any checkout containing
 `packaging/PKGBUILD` and its source files. The script snapshots the package
 files from that checkout into `omarchy-tool-source.tar` and passes `-si` to
 `makepkg`. It removes the temporary archive when the build finishes, including
-on failure. Use `build.sh` for each build. For each release, tag the completed
-tree `v<version>`, matching `manifest.json` and `pkgver`, and publish that tag.
-CI uses the same build script.
+on failure. CI uses the same build script.
 
 The package puts the tool in `/usr/share/omarchy-tool`, adds the two commands to
-your `PATH`, and installs an **Omarchy Tool** application entry. Its user service
-applies saved settings at login and watches for Windows USB events independently
-of the window. It starts automatically in Hyprland sessions that activate
+your `PATH`, and installs an **Omarchy Tool** application entry. Open it from
+the app launcher. Launching it starts the user service in a running UWSM
+session, even if you installed the package after signing in. The service
+applies saved settings and watches for Windows USB events with the window
+closed. It also starts automatically in Hyprland sessions that activate
 `graphical-session.target` and export `HYPRLAND_INSTANCE_SIGNATURE` to the
-user service manager, as UWSM does. In such a running session, start it with
+user service manager, as UWSM does. To start it manually, run
 `systemctl --user start omarchy-tool-session.service`.
 If you start Hyprland directly without that target, add
 `exec-once = omarchy-tool session` to `hyprland.conf` (or its Lua equivalent).
 
-Optional packages enable more modules: `hyprpolkitagent` (password prompts),
-`networkmanager` (**Network per adapter**), `nautilus nautilus-python gtk4
-libadwaita` (**Disk tiles**), `icoutils` (**.exe icons**), `umu-launcher`
-(**Open .exe with Proton**) and `libnotify` (notifications). Update by building
-the new version the same way.
+The package includes Chromium for the Windows console and browser peripherals,
+Nautilus and its Python bindings for disk views and .exe thumbnails, and
+`pacman-contrib` for package cache cleanup. **Network per adapter** requires
+a running NetworkManager service. **Open .exe with Proton** needs the
+`multilib` repository to install `umu-launcher` from the app. Update by
+building the new version the same way. [Changelog](CHANGELOG.md)
 
 Removing it takes two steps, because pacman cannot clean your home folder:
 
@@ -186,8 +188,8 @@ Install this feature to open Files on **This PC**, with disk cards, usage bars a
 space. Opening a drive navigates normally in Nautilus; explicit folder launches
 keep their destination.
 
-Requires Nautilus 50/51, `nautilus-python`, GTK4 and libadwaita (optional
-dependencies of the Arch package). After enabling,
+Requires Nautilus 50/51, `nautilus-python`, GTK4 and libadwaita, included as
+dependencies of the Arch package. After enabling,
 close Files windows and open Files again. No password, package installation or
 interruption of file operations. Disable/uninstall removes the extension and
 the added bookmark, preserving existing bookmarks and user edits. The view uses
@@ -199,15 +201,17 @@ footprint and tests.
 Open **Windows › Windows VM**, choose RAM, CPU cores and disk size, and click
 **Install**. It requires an x86-64 host with KVM and `/dev/net/tun`. The panel
 shows free space and reserves another 10 GiB for the download. The VM disk is
-stored under `/var/lib/omarchy-tool/windows/storage`. The package installs
+stored under `/var/lib/omarchy-tool/windows/storage`. The **Install** button installs
 missing `docker`, `docker-compose`, `nftables` and `freerdp` with polkit authorization.
 Docker actions use `pkexec`. An existing Omarchy Windows setup blocks installation.
 
-Open the local browser console and complete Windows Setup there. Create your
-Windows account and password in the guest. If Setup cannot find the disk
+Open the local browser console at `http://127.0.0.1:8006/` and complete Windows
+Setup there. Choose Windows 11 Pro, Education or Enterprise for Remote Desktop
+hosting. Windows Home has no Remote Desktop server. Create your Windows
+account and password in the guest. If Setup cannot find the disk
 or network, browse the auxiliary setup drive for `$WinPEDriver$\vioscsi` or
 `$WinPEDriver$\NetKVM` and load the corresponding driver. Enable **Remote Desktop**
-with Network Level Authentication (NLA) in Windows 11 Pro. Connect from the panel
+with Network Level Authentication (NLA) in Windows. Connect from the panel
 or run `omarchy-tool windows-vm rdp USER` in a terminal. With a running Secret
 Service and `secret-tool` (from `libsecret`), the tool saves the RDP password in
 the keyring after a successful session. With no keyring, enter it each time.

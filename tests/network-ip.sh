@@ -3,6 +3,10 @@
 # Omarchy menu and the helper they run, against a fake nmcli that keeps two
 # adapters' connections in files and logs every change, and a fake
 # omarchy-dns whose global provider is a file.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
+  exit 1
+fi
 
 nm="$work/nm"
 mkdir -p "$nm" "$work/nm-bin"

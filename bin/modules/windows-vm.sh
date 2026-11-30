@@ -25,8 +25,9 @@ windows_vm_container_running() {
 
 windows_vm_status() {
   local installed=false running=false ready=false kvm=false keyring=false conflict=false retained=false has_storage=false
-  local ram cores free path=$WINDOWS_VM_DIR summary='Sin instalar' device=/dev/kvm
+  local rdp_client=false ram cores free path=$WINDOWS_VM_DIR summary='Sin instalar' device=/dev/kvm
   if windows_vm_available; then
+    command -v xfreerdp3 >/dev/null && rdp_client=true
     windows_vm_exists "$OMARCHY_COMPOSE" && conflict=true
     if windows_vm_exists "$WINDOWS_VM_DIR/owner" && ! windows_vm_owned; then conflict=true; fi
     if windows_vm_owned && [[ -d $WINDOWS_VM_DIR/storage ]]; then
@@ -56,10 +57,10 @@ windows_vm_status() {
   while [[ ! -d $path ]]; do path=${path%/*}; path=${path:-/}; done
   free=$(df -B1 --output=avail -- "$path" | awk 'NR == 2 { print int($1 / 1073741824) }')
   jq -n --arg summary "$summary" --argjson installed "$installed" --argjson running "$running" \
-    --argjson ready "$ready" --argjson kvm "$kvm" --argjson keyring "$keyring" --argjson conflict "$conflict" \
+    --argjson ready "$ready" --argjson rdpClient "$rdp_client" --argjson kvm "$kvm" --argjson keyring "$keyring" --argjson conflict "$conflict" \
     --argjson retained "$retained" --argjson hasStorage "$has_storage" \
     --argjson ram "$ram" --argjson cores "$cores" --argjson free "${free:-0}" '
-      {enabled: $installed, installed: $installed, running: $running, rdpReady: $ready, kvm: $kvm,
+      {enabled: $installed, installed: $installed, running: $running, rdpReady: $ready, rdpClient: $rdpClient, kvm: $kvm,
        keyring: $keyring, conflict: $conflict, retained: $retained, hasStorage: $hasStorage,
        ram: $ram, cores: $cores, freeGiB: $free, summary: $summary}'
 }
@@ -107,7 +108,7 @@ windows_vm_install() {
   install_uninstaller
   system_run windows-vm prepare || fail 'No se pudo preparar la VM de Windows.'
   windows_vm_clear_certificate || return
-  printf '%s %s %s\n' "$1" "$2" "$3" | system_feed windows-vm write-compose ||
+  system_feed windows-vm write-compose <<<"$1 $2 $3" ||
     fail 'No se pudo configurar la VM de Windows.'
   # Resolve again now that the Compose file exists.
   COMPOSE_FILE=$WINDOWS_VM_COMPOSE
@@ -135,9 +136,9 @@ windows_vm_console() {
 }
 
 windows_vm_open_console() {
-  command -v xdg-open >/dev/null || fail 'Instala xdg-utils para abrir la consola de Windows.'
-  xdg-open 'http://127.0.0.1:8006/?resize=scale' </dev/null >/dev/null 2>&1 8>&- &
-  disown
+  # GIO reports launch errors and returns once it has handed the URL off.
+  gio open 'http://127.0.0.1:8006/?resize=scale' </dev/null >/dev/null 2>&1 8>&- ||
+    fail 'No se pudo abrir la consola en http://127.0.0.1:8006/. Instala Chromium o configura un navegador predeterminado.'
 }
 
 windows_vm_launch() {
@@ -153,11 +154,11 @@ windows_vm_launch() {
   windows_vm_require
   windows_vm_prepare_share
   windows_vm_desktop
-  if [[ -z $(usb_windows_vm_pid) || -n $(windows_disks_applied_problem) ]]; then
+  if windows_vm_container_running && [[ -z $(windows_disks_applied_problem) ]]; then
+    windows_vm_priv firewall || fail 'no se pudo abrir Windows'
+  else
     compose_sync || fail 'no se pudo cambiar la configuración de Windows'
     windows_vm_priv up || fail 'no se pudo abrir Windows'
-  else
-    windows_vm_priv firewall || fail 'no se pudo abrir Windows'
   fi
   if [[ $no_viewer == false ]]; then windows_vm_open_console; fi
 }
@@ -216,8 +217,9 @@ windows_vm_rdp() {
   lock=$(tool_lock_dir "$STATE_DIR") || return
   # The desktop session can run indefinitely. Release the mutation lock.
   exec 8>&-
+  # FreeRDP 3 can fail at startup if WLOG_FILTER is set, even to an empty value.
   printf '%s\n' "/u:$user" "/p:$vm_password" /v:127.0.0.1:3389 /cert:tofu /sec:nla \
-    /dynamic-resolution /clipboard | env WLOG_APPENDER=CONSOLE WLOG_LEVEL=OFF WLOG_FILTER='' \
+    /dynamic-resolution /clipboard | env -u WLOG_FILTER WLOG_APPENDER=CONSOLE WLOG_LEVEL=OFF \
     xfreerdp3 /args-from:stdin >/dev/null 2>&1 || rdp_status=$?
   # FreeRDP reports logoffs and other session endings as protocol exit codes.
   # Status 1 also occurs on local startup failure, so require another status.
@@ -261,7 +263,7 @@ windows_vm_remove() {
        [[ ! -f $desktop && ! -f $STATE_DIR/windows-vm.secret-stored ]]; then
     fail 'Windows no está instalado'
   fi
-  windows_vm_clear_certificate || return
+  if [[ $option == --delete-data ]]; then windows_vm_clear_certificate || return; fi
   windows_vm_clear_secret "$STATE_DIR" || fail 'Desbloquea el llavero y vuelve a desinstalar para borrar la contraseña.'
   rm -f -- "$desktop" "$STATE_DIR/compose.applied" "$STATE_DIR/usb-live.state"
 }

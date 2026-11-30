@@ -5,8 +5,10 @@
 # Check expressions expand through eval, so their variables look unused.
 # shellcheck disable=SC2016,SC2034,SC2154
 
-# Run on its own (bash tests/platform.sh), it runs the suite it belongs to.
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname -- "$0")/run.sh"; fi
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
+  exit 1
+fi
 
 mkdir -p "$work/arch-bin" "$work/arch/hypr"
 printf '#!/bin/bash\nprintf "%%s\\n" "$*" >>"%s/arch-notify.log"\n' "$work" >"$work/arch-bin/notify-send"
@@ -107,14 +109,33 @@ case "$*" in
   'webhid 1b1c:2b0d'|'uninstall'|'proton-package remove --owned') ;;
   *) exit 77 ;;
 esac
+printf 'pkexec\n' >>"$ARCH_AUTH_LOG"
 case ${ARCH_TEST_AUTH_RESULT:-no-agent} in
   no-agent) echo "Error executing command as another user: No authentication agent found." >&2; exit 127 ;;
+  recover)
+    if [[ -f $ARCH_AUTH_LOG.ready ]]; then
+      printf 'authorized action\n' >>"$ARCH_AUTH_LOG"
+      exit 0
+    fi
+    ;&
+  tty)
+    echo "Error creating textual authentication agent: Error opening current controlling terminal for the process ('/dev/tty'): No such device or address" >&2
+    exit 127 ;;
+  command-failed) echo "operation failed after authorization" >&2; exit 127 ;;
   refused) echo "pkexec: refused here" >&2; exit 126 ;;
   locale) printf "pkexec locale: %s\n" "${LC_ALL:-${LC_MESSAGES:-$LANG}}" >&2; exit 126 ;;
   *) exit 77 ;;
 esac
 FAKE
 chmod +x "$work/arch-bin/pkexec"
+cat >"$work/arch-bin/systemctl" <<'FAKE'
+#!/bin/bash
+[[ $* == '--user start hyprpolkitagent.service' ]] || exit 77
+printf 'start agent\n' >>"$ARCH_AUTH_LOG"
+touch "$ARCH_AUTH_LOG.ready"
+FAKE
+chmod +x "$work/arch-bin/systemctl"
+export ARCH_AUTH_LOG="$work/arch-auth"
 arch_run "$tool" system-helpers reinstall
 arch_run "$tool" web-devices add 1b1c:2b0d Keyboard >/dev/null 2>&1
 check "polkit: no agent gives a clear error" \
@@ -123,6 +144,18 @@ check "polkit: other pkexec errors pass through as they are" \
   '! arch_run env OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=refused "$tool" web-devices enable 2>"$work/arch-err" && grep -q "refused here" "$work/arch-err" && ! grep -q "agente de polkit" "$work/arch-err"'
 check "polkit: the privileged command inherits the message locale" \
   '! arch_run env OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=locale LC_MESSAGES=es LANG=C "$tool" web-devices enable 2>"$work/arch-err" && grep -qx "pkexec locale: es" "$work/arch-err"'
+check "polkit: Omarchy reports the original message without starting an agent or retrying" \
+  ': >"$ARCH_AUTH_LOG"; ! arch_run env LC_ALL=es_ES.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]] && grep -Fxq "omarchy-tool: Falta un agente de polkit: instala y arranca hyprpolkitagent" "$work/arch-err"'
+auth_retry_log=$(printf 'pkexec\nstart agent\npkexec')
+auth_success_log=$(printf '%s\nauthorized action' "$auth_retry_log")
+check "polkit: a graphical session without an agent starts it and retries once" \
+  ': >"$ARCH_AUTH_LOG"; arch_run env WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=recover "$tool" web-devices enable && [[ $(<"$ARCH_AUTH_LOG") == "$auth_success_log" ]]'
+check "polkit: an agent that still cannot authenticate gives translated instructions after one retry" \
+  ': >"$ARCH_AUTH_LOG"; ! arch_run env WAYLAND_DISPLAY=wayland-test LANG=C OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=tty "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == "$auth_retry_log" ]] && grep -Fq "No polkit agent is available" "$work/arch-err" && ! grep -Fq /dev/tty "$work/arch-err"'
+for auth_result in refused command-failed; do
+  check "polkit: $auth_result never starts another agent or retries" \
+    ': >"$ARCH_AUTH_LOG"; ! arch_run env WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT="$auth_result" "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]]'
+done
 # The copies that outlive the plugin ask for the password the same way.
 u11="$work/u11"
 mkdir -p "$u11/state/exe-proton"
@@ -134,7 +167,9 @@ arch_run env OMARCHY_TOOL_STATE_DIR="$u11/state" "$tool" install
 : >"$u11/state/exe-proton/umu-installed"
 check "polkit: Proton cleanup without an agent says so and keeps its record" \
   '! arch_run env OMARCHY_TOOL_PRIV=pkexec bash "$u11/state/exe-proton/cleanup.sh" 2>"$work/arch-err" && grep -q "agente de polkit" "$work/arch-err" && ! grep -q "No authentication agent" "$work/arch-err" && [[ -f $u11/state/exe-proton/umu-installed ]]'
-rm -f "$work/arch-bin/pkexec"
+check "polkit: cached Proton cleanup detects Omarchy without platform.sh" \
+  ': >"$ARCH_AUTH_LOG"; ! arch_run env LC_ALL=C.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec bash "$u11/state/exe-proton/cleanup.sh" 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec && -f $u11/state/exe-proton/umu-installed ]] && grep -Fxq "omarchy-tool: A polkit agent is missing: install and start hyprpolkitagent" "$work/arch-err"'
+rm -f "$work/arch-bin/pkexec" "$work/arch-bin/systemctl"
 
 arch_guard_check() {
   local cmd rc
