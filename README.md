@@ -581,8 +581,10 @@ omarchy-tool plugins on|off io.github.gsus67.omarchy-taskbar
 1. `bin/modules/<name>.sh` with `<name>_<action>` functions. It must have
    `<name>_enable`, `<name>_disable`, `<name>_status` (JSON with `enabled`) and
    `<name>_apply`. When disabled, `apply` must delete everything the module
-   wrote; if it touches anything outside its folder, add its cleanup to
-   `bin/uninstall.sh`.
+   wrote. The Proton module keeps its partial setup if installation was left
+   incomplete, until the user retries **Install** or explicitly disables the
+   module. If a module touches anything outside its folder, add its cleanup
+   to `bin/uninstall.sh`.
 2. `modules/<Name>.qml`: the module page. It receives `status` and calls
    `tool.run([...])`.
 3. Add it to the `modules` list in `ToolPanel.qml`, with its `group`, next to
