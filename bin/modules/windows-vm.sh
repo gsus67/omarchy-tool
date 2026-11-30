@@ -12,6 +12,17 @@ windows_vm_installed() {
   [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" && -f $COMPOSE_FILE ]] && windows_vm_owned
 }
 
+windows_vm_container_running() {
+  local net=/sys/class/net endpoint
+  if [[ -v OMARCHY_TOOL_PRIV ]]; then net=${OMARCHY_TOOL_VM_NET:-$net}; fi
+  # Compose gives omarchy-windows a dedicated bridge. Its container endpoint
+  # is attached during startup, before Dockur downloads Windows or starts QEMU.
+  for endpoint in "$net/ot-windows/brif/"*; do
+    [[ -L $endpoint && -e $endpoint ]] && return 0
+  done
+  return 1
+}
+
 windows_vm_status() {
   local installed=false running=false ready=false kvm=false keyring=false conflict=false retained=false has_storage=false
   local ram cores free path=$WINDOWS_VM_DIR summary='Sin instalar' device=/dev/kvm
@@ -25,10 +36,10 @@ windows_vm_status() {
     if windows_vm_installed; then
       installed=true
       summary='Instalada'
-      if [[ -n $(usb_windows_vm_pid) ]]; then
+      if windows_vm_container_running; then
         running=true
         summary='En marcha'
-        if timeout 1 /usr/bin/bash -c 'exec 3<>/dev/tcp/127.0.0.1/3389' 2>/dev/null; then ready=true; fi
+        if timeout 0.5 python3 -I "$TOOL_DIR/bin/windows-vm-rdp-ready.py" 2>/dev/null; then ready=true; fi
       fi
     fi
     if [[ -v OMARCHY_TOOL_PRIV && -n ${OMARCHY_TOOL_VM_KVM:-} ]]; then

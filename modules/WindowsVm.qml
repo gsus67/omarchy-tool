@@ -174,7 +174,7 @@ Column {
       text: root.t("Conectar por RDP")
       bordered: true
       foreground: root.fg
-      enabled: root.tool !== null && !root.busy && !root.tool.rdpRunning && user.text.trim() !== ""
+      enabled: root.status.rdpReady === true && root.tool !== null && !root.busy && !root.tool.rdpRunning && user.text.trim() !== ""
         && (credential.text !== "" || root.status.keyring)
       onClicked: {
         var password = credential.text

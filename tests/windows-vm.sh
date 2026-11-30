@@ -226,6 +226,94 @@ rm "$work/container"
 # Start with no protected helpers, even if the failed prepare installed them.
 rm -rf -- "$OMARCHY_TOOL_SYSTEM_DIR"
 env -u XDG_CONFIG_HOME "$tool" windows-vm install 4 2 64
+
+# Model the dedicated bridge and redirect only the RDP probe to an accepted
+# loopback connection. Use pipes with identical stream behavior in sandboxes.
+export OMARCHY_TOOL_VM_NET="$work/net"
+bridge="$OMARCHY_TOOL_VM_NET/ot-windows/brif"
+mkdir -p "$bridge" "$OMARCHY_TOOL_VM_NET/veth0/brport"
+cat >"$work/bin/python3" <<'FAKE'
+#!/bin/bash
+if [[ ${1:-} != -I || ${2:-} != */bin/windows-vm-rdp-ready.py || ! -v VM_TEST_RDP_FD ]]; then
+  exec /usr/bin/python3 "$@"
+fi
+exec /usr/bin/python3 -I - "$2" <<'PY'
+import os
+import runpy
+import socket
+import sys
+from contextlib import contextmanager
+from types import SimpleNamespace
+
+@contextmanager
+def connect(address):
+    assert address == ("127.0.0.1", 3389), address
+    incoming, outgoing = map(int, os.environ["VM_TEST_RDP_FD"].split())
+    with open(outgoing, "wb", buffering=0) as writer:
+        yield SimpleNamespace(sendall=writer.write, makefile=lambda mode: open(incoming, mode))
+
+socket.create_connection = connect
+runpy.run_path(sys.argv[1], run_name="__main__")
+PY
+FAKE
+chmod 700 "$work/bin/python3"
+/usr/bin/python3 -I - "$tool" "$bridge" <<'PY'
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+
+tool, bridge = sys.argv[1:]
+port = Path(bridge) / "veth0"
+request = bytes.fromhex("03 00 00 13 0e e0 00 00 00 00 00 01 00 08 00 03 00 00 00")
+confirm = bytes.fromhex("03 00 00 13 0e d0 00 00 12 34 00 02 00 08 00 02 00 00 00")
+
+def stream_fds():
+    try:
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+            listener.settimeout(2)
+            with socket.create_connection(listener.getsockname(), timeout=2) as client:
+                peer, _ = listener.accept()
+                with peer:
+                    client.setblocking(True)
+                    return tuple(os.dup(stream.fileno()) for stream in (client, peer, peer, client))
+    except PermissionError:
+        # Anonymous pipes keep partial responses and the silent peer test usable.
+        pass
+    incoming, reply = os.pipe()
+    received, outgoing = os.pipe()
+    return incoming, reply, received, outgoing
+
+def check(label, running, ready, response=b""):
+    incoming, reply, received, outgoing = stream_fds()
+    with open(reply, "wb", buffering=0) as peer, open(received, "rb") as sent:
+        with open(incoming, "rb"), open(outgoing, "wb"):
+            peer.write(response)
+            modules = json.loads(subprocess.check_output(
+                [tool, "status"], pass_fds=(incoming, outgoing), timeout=10,
+                env=dict(os.environ, LANG="es", LC_ALL="", LC_MESSAGES="", VM_TEST_RDP_FD=f"{incoming} {outgoing}"),
+            ))["modules"]
+        status = modules["windows-vm"]
+        assert modules["usb-windows"]["vmRunning"] is False, label
+        summary = "En marcha" if running else "Instalada"
+        assert status["installed"] and (status["running"], status["rdpReady"], status["summary"]) == (
+            running, ready, summary), (label, status)
+        assert sent.read(len(request)) == (request if running else b""), label
+
+check("stopped with an unrelated listener on the RDP port", False, False)
+port.symlink_to("../../veth0/brport")
+check("downloading before QEMU, with a silent proxy", True, False)
+check("unrelated protocol", True, False, b"HTTP/1.1 200 OK\r\n\r\n")
+check("truncated confirm", True, False, confirm[:-1])
+check("RDP negotiation failure", True, False, confirm[:11] + bytes.fromhex("03 00 08 00 05 00 00 00"))
+check("valid RDP confirm", True, True, confirm)
+port.unlink()
+check("stopped after removing the endpoint", False, False)
+PY
+unset OMARCHY_TOOL_VM_NET
+
 [[ ! -e $vm_cert && -f $certs/127.0.0.1_3390.pem && -f $certs/192.0.2.5_3389.pem ]]
 [[ $(stat -c %a "$compose") == 600 && $(stat -c %a "$storage") == 700 &&
    $(stat -c %a "$shared") == 700 && -f $HOME/Windows/keep && ! -L $HOME/Windows ]]
