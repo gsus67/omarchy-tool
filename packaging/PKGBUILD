@@ -3,7 +3,7 @@
 # pkgver follows manifest.json's version; tests/package.sh checks they match.
 
 pkgname=omarchy-tool
-pkgver=0.0.46
+pkgver=0.0.47
 pkgrel=1
 pkgdesc='Switchable system tools for Omarchy and Arch Linux (Hyprland)'
 arch=(any)
