@@ -517,12 +517,30 @@ case "${1:-}:$#" in
     vm_write_compose ;;
   up:1) vm_up true ;;
   firewall:1) vm_up false ;;
+  up:2|firewall:2)
+    [[ $2 == --boot-state ]] || exit 2
+    start=false
+    if [[ $1 == up ]]; then start=true; fi
+    vm_up "$start" >&2
+    # Dockur 6.06 writes windows.boot on container shutdown. A newly installed
+    # guest can accept RDP before the marker exists. Keep storage private.
+    if [[ -f $store/windows.boot && ! -L $store/windows.boot ]]; then
+      printf '%s\n' windows-booted
+    fi ;;
   firewall-boot:1)
     vm_check_compose
     if ! vm_firewall_configured || ! vm_firewall_apply; then
       vm_fail 'No se pudo comprobar el cortafuegos de la VM de Windows.'
     fi ;;
   down:1) vm_compose stop ;;
+  down:3)
+    [[ $2 == --after-rdp && $3 =~ ^[1-9][0-9]*:[1-9][0-9]*$ ]] || exit 2
+    # Recheck after authorization, which may have kept the launcher waiting.
+    peers=$(run_system ss -Hnt state established '( dst 127.0.0.1 and dport = :3389 )') || exit 1
+    [[ -z $peers ]] || exit 1
+    current_run=$(windows_vm_run_id) || exit 0
+    [[ $current_run == "$3" ]] || vm_fail 'La VM de Windows cambió durante el lanzamiento.'
+    vm_compose stop ;;
   remove:2)
     [[ $2 == --keep-data || $2 == --delete-data ]] || vm_fail 'Confirma si quieres borrar el disco de la VM.'
     vm_remove "$2" ;;

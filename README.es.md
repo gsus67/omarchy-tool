@@ -87,7 +87,8 @@ Si arrancas Hyprland directamente sin ese objetivo, añade
 
 El paquete incluye Chromium para la consola de Windows y los periféricos del
 navegador, Nautilus y sus enlaces para Python para la vista de discos y las
-miniaturas de .exe, y `pacman-contrib` para limpiar la caché de paquetes.
+miniaturas de .exe, `pacman-contrib` para limpiar la caché de paquetes, y
+`gnome-keyring` y `libsecret` para las credenciales de Escritorio remoto de Windows.
 **Red por adaptador** requiere que NetworkManager esté en marcha.
 **Abrir .exe con Proton** necesita el repositorio `multilib` para instalar
 `umu-launcher` desde la app. Para actualizar, compila la versión nueva del
@@ -205,11 +206,30 @@ detecta el disco o la red, busca `$WinPEDriver$\vioscsi` o `$WinPEDriver$\NetKVM
 en la unidad de instalación auxiliar y carga el controlador correspondiente.
 Activa **Escritorio remoto** con autenticación a nivel de red (NLA) en Windows.
 Conéctate desde el panel o ejecuta `omarchy-tool windows-vm rdp USUARIO` en un
-terminal. Con Secret Service activo y `secret-tool` (de `libsecret`), la
-herramienta guarda la contraseña de RDP en el llavero tras una sesión correcta.
+terminal. La herramienta guarda la contraseña de RDP en el llavero cuando una
+sesión activa termina correctamente, incluso sin un evento de cierre de ventana.
+Si aparece un diálogo para crear o desbloquear el llavero, sigue sus indicaciones.
+La herramienta avisa si no puede guardar la contraseña.
 Si no hay llavero, escríbela en cada conexión. La instalación y RDP evitan
 guardar la contraseña de Windows en Compose, los argumentos de comandos o los
 archivos de estado de Omarchy Tool.
+
+Elige **Windows** en el menú de aplicaciones o **Abrir Windows** en el panel.
+Durante la instalación inicial se abre la consola del navegador y la VM sigue
+encendida. Al terminar, pulsa una vez **Conectar por RDP** en Omarchy Tool para
+guardar las credenciales de esta instalación. Dockur registra el arranque
+completado al apagar el contenedor. Hasta entonces, el lanzador usa las
+credenciales guardadas si Escritorio remoto responde a una negociación breve.
+Una vez registrado el arranque, el lanzador inicia la VM si hace falta y espera
+a Escritorio remoto. Al cerrar la ventana de Escritorio remoto conectada, el
+lanzador apaga la VM. Si reinicias Windows, cierras sesión o te desconectas desde
+Windows, el lanzador deja la VM encendida. Si falla la conexión, el cliente se
+cierra por un fallo o cancelas, el lanzador omite el apagado automático y ofrece
+la consola del navegador.
+Para dejar la VM encendida al cerrar Escritorio remoto, ejecuta
+`omarchy-tool windows-vm launch --keep-alive`. Usa `omarchy-tool windows-vm
+launch --no-rdp` para iniciar solo la VM. En instalaciones existentes,
+`omarchy-tool apply` actualiza la entrada del menú.
 
 La consola en `127.0.0.1:8006` usa una regla de nftables que solo permite el
 UID de Linux del propietario de la VM y el de root. La regla cubre también el

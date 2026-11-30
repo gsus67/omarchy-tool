@@ -96,8 +96,9 @@ If you start Hyprland directly without that target, add
 `exec-once = omarchy-tool session` to `hyprland.conf` (or its Lua equivalent).
 
 The package includes Chromium for the Windows console and browser peripherals,
-Nautilus and its Python bindings for disk views and .exe thumbnails, and
-`pacman-contrib` for package cache cleanup. **Network per adapter** requires
+Nautilus and its Python bindings for disk views and .exe thumbnails,
+`pacman-contrib` for package cache cleanup, and `gnome-keyring` and `libsecret`
+for Windows Remote Desktop credentials. **Network per adapter** requires
 a running NetworkManager service. **Open .exe with Proton** needs the
 `multilib` repository to install `umu-launcher` from the app. Update by
 building the new version the same way. [Changelog](CHANGELOG.md)
@@ -212,11 +213,28 @@ account and password in the guest. If Setup cannot find the disk
 or network, browse the auxiliary setup drive for `$WinPEDriver$\vioscsi` or
 `$WinPEDriver$\NetKVM` and load the corresponding driver. Enable **Remote Desktop**
 with Network Level Authentication (NLA) in Windows. Connect from the panel
-or run `omarchy-tool windows-vm rdp USER` in a terminal. With a running Secret
-Service and `secret-tool` (from `libsecret`), the tool saves the RDP password in
-the keyring after a successful session. With no keyring, enter it each time.
+or run `omarchy-tool windows-vm rdp USER` in a terminal. The tool saves the RDP
+password in the keyring when an active session exits normally, even without a
+window-close event. Follow any prompt to create or unlock your keyring. The tool
+warns you if it cannot save the password.
+With no keyring available, enter the password each time.
 Setup and RDP never put the Windows password in Compose, command arguments or
 Omarchy Tool's state files.
+
+Choose **Windows** in your app menu or **Open Windows** in the panel. During
+initial setup, Windows opens in the browser console and the VM stays running.
+After setup, click **Connect via RDP** in Omarchy Tool once to save credentials
+for this installation. Dockur records the completed boot when the container
+shuts down. Until then, the launcher uses the saved credentials when a quick
+Remote Desktop negotiation succeeds. Once the boot is recorded, the launcher
+starts the VM as needed and waits for Remote Desktop. When you close the connected
+Remote Desktop window, the launcher shuts down the VM. If you restart Windows,
+sign out, or disconnect from inside Windows, the launcher leaves the VM running.
+If Remote Desktop fails to connect, the client crashes, or you cancel, the
+launcher skips automatic shutdown and offers the browser console. To keep the VM
+running after closing Remote Desktop, run `omarchy-tool windows-vm launch --keep-alive`.
+Use `omarchy-tool windows-vm launch --no-rdp` to start only the VM.
+Run `omarchy-tool apply` to refresh the menu entry on an existing installation.
 
 The console at `127.0.0.1:8006` uses an nftables rule to allow only the VM
 owner's Linux UID and root. The rule also covers direct access to noVNC and raw

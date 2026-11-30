@@ -126,22 +126,12 @@ usb_windows_hotkeys() {
     "$(jq -Rn --arg cmd "$(printf '%q' "$TOOL_DIR/bin/omarchy-tool") usb-windows move linux --all" '$cmd')"
 }
 
-# QEMU of the running Omarchy Windows VM (dockurr/windows), if any.
 usb_windows_vm_pid() {
-  if [[ -n ${OMARCHY_TOOL_VM_PID+x} ]]; then
-    echo "$OMARCHY_TOOL_VM_PID"
-    return
-  fi
-  pgrep -f '^qemu-system-x86_64 .*monitor unix:/run/shm/monitor.sock' | head -n1
+  windows_vm_qemu_pid
 }
 
 usb_windows_vm_started() {
-  local pid=$1
-  if [[ -n ${OMARCHY_TOOL_VM_STARTED+x} ]]; then
-    echo "$OMARCHY_TOOL_VM_STARTED"
-    return
-  fi
-  date -d "$(ps -o lstart= -p "$pid")" +%s 2>/dev/null || echo 0
+  windows_vm_qemu_started "$1"
 }
 
 # Whether this VM run started with /dev/bus/usb, so devices can be handed over.

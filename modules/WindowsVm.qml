@@ -90,6 +90,11 @@ Column {
 
   Note {
     visible: root.status.installed === true
+    text: root.t("Abrir Windows usa las credenciales del llavero y apaga la VM al cerrar Escritorio remoto. Conéctate desde este panel para guardarlas.")
+  }
+
+  Note {
+    visible: root.status.installed === true
     text: root.t("Si el instalador no detecta el disco o la red, carga los controladores VirtIO desde la unidad de instalación auxiliar. Consulta el README para acceder a la carpeta compartida.")
   }
 
@@ -99,11 +104,19 @@ Column {
     spacing: root.spacing
 
     Button {
+      text: root.t("Abrir Windows")
+      bordered: true
+      foreground: root.fg
+      enabled: !root.busy && root.tool && !root.tool.rdpRunning
+      onClicked: root.tool.launchWindows()
+    }
+
+    Button {
       text: root.t(root.status.running ? "Abrir consola" : "Iniciar y abrir consola")
       bordered: true
       foreground: root.fg
       enabled: !root.busy
-      onClicked: root.run([root.status.running ? "console" : "launch"])
+      onClicked: root.run(root.status.running ? ["console"] : ["console", "--start"])
     }
 
     Button {

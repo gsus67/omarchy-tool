@@ -29,6 +29,37 @@ windows_vm_disk_retained() {
   [[ -d $WINDOWS_VM_DIR/storage && -f $WINDOWS_VM_DIR/retained-disk && ! -L $WINDOWS_VM_DIR/retained-disk ]]
 }
 
+# QEMU of the running Dockur Windows VM, if any.
+windows_vm_qemu_pid() {
+  if ((EUID != 0)) && [[ -v OMARCHY_TOOL_VM_PID ]]; then
+    printf '%s\n' "$OMARCHY_TOOL_VM_PID"
+    return
+  fi
+  pgrep -f '^qemu-system-x86_64 .*monitor unix:/run/shm/monitor.sock' | head -n1
+}
+
+windows_vm_qemu_started() {
+  local pid=$1 started
+  if ((EUID != 0)) && [[ -v OMARCHY_TOOL_VM_STARTED ]]; then
+    printf '%s\n' "$OMARCHY_TOOL_VM_STARTED"
+    return
+  fi
+  started=$(LC_ALL=C ps -o lstart= -p "$pid" 2>/dev/null) && [[ -n $started ]] &&
+    LC_ALL=C date -d "$started" +%s 2>/dev/null || printf '0\n'
+}
+
+windows_vm_run_id() {
+  local pid started
+  pid=$(windows_vm_qemu_pid) && [[ $pid =~ ^[1-9][0-9]*$ ]] || return 1
+  started=$(windows_vm_qemu_started "$pid")
+  [[ $started =~ ^[1-9][0-9]*$ ]] || return 1
+  printf '%s:%s\n' "$pid" "$started"
+}
+
+windows_vm_icon_path() {
+  printf '%s\n' "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/omarchy-tool-windows.svg"
+}
+
 windows_compose_path() {
   if windows_vm_exists "$OMARCHY_COMPOSE"; then
     windows_vm_exists "$WINDOWS_VM_COMPOSE" && return 1
@@ -96,9 +127,50 @@ PY
   return 1
 }
 
+# Credential writes and VM install/removal must not cross while a keyring
+# prompt has released the global mutation lock. Never wait here with fd 8 held.
+windows_vm_keyring_lock() {
+  local lock="$1/windows-vm-keyring.lock"
+  (umask 077; : >>"$lock") && exec {keyring_fd}<"$lock" || return 1
+  flock -n "$keyring_fd" && return 0
+  exec {keyring_fd}<&-
+  return 1
+}
+
+windows_vm_cancel_child() {
+  trap '' HUP INT TERM
+  if [[ -n $vm_child ]]; then
+    kill -TERM "$vm_child" 2>/dev/null || :
+    wait "$vm_child" 2>/dev/null || :
+  fi
+}
+
+windows_vm_wait_child() {
+  local status=0
+  wait "$vm_child" || status=$?
+  vm_child=''
+  return "$status"
+}
+
+windows_vm_secret_command() {
+  exec timeout --kill-after=2 120 secret-tool "$@" 8>&- 2>/dev/null
+}
+
+windows_vm_secret_run() {
+  windows_vm_secret_command "$@" <&0 >/dev/null &
+  vm_child=$!
+  windows_vm_wait_child
+}
+
 windows_vm_clear_secret() {
-  local marker="$1/windows-vm.secret-stored"
+  local marker="$1/windows-vm.secret-stored" vm_child='' status=0
   [[ -f $marker ]] || return 0
-  timeout 5 secret-tool clear service omarchy-tool-windows >/dev/null 2>&1 || return 1
-  rm -f -- "$marker"
+  # The caller holds the separate keyring lock through marker cleanup.
+  flock -u 8 || return 1
+  trap 'windows_vm_cancel_child; exit 129' HUP
+  trap 'windows_vm_cancel_child; exit 130' INT
+  trap 'windows_vm_cancel_child; exit 143' TERM
+  windows_vm_secret_run clear service omarchy-tool-windows </dev/null || status=$?
+  trap - HUP INT TERM
+  flock 8 && ((status == 0)) && rm -f -- "$marker"
 }

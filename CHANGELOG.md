@@ -8,15 +8,25 @@
 - On plain Arch, when polkit reports that a graphical session lacks an
   authentication agent, the app starts the agent's user service and retries
   authorization once.
-- The Windows VM launcher opens the console while the container is downloading
-  or starting. The app shows the console URL and browser setup instructions
-  if opening it fails.
+- On plain Arch, the app menu shows **Windows** with a dedicated icon. The
+  launcher opens the browser console during setup. Once Windows has booted from
+  its installed disk, the launcher waits for Remote Desktop, connects with the
+  saved keyring credentials and shuts down the VM when you close the Remote
+  Desktop window. Restarting, signing out, or disconnecting from inside Windows
+  leaves the VM running. A connection failure, client crash, or cancellation
+  skips automatic shutdown and offers the browser console. The panel saves
+  credentials when an active session exits normally, even without a window
+  close. `--keep-alive` skips shutdown and `--no-rdp` starts only the VM.
 - The Windows VM launcher removes unavailable or unsafe disk mounts even
   when the container is already running.
 - The Windows VM page explains why the RDP button is disabled and identifies
   the Windows editions that can host a Remote Desktop session.
-- The Windows VM RDP client starts without an inherited FreeRDP log filter.
-  Removing the VM clears its saved RDP certificate when the disk is deleted.
+- The Windows VM launcher verifies RDP activation and window closure using its
+  own FreeRDP log filter. Removing the VM clears its saved RDP certificate when
+  the disk is deleted.
+- The Arch package includes GNOME Keyring and libsecret. Windows VM status
+  recognizes an activatable Secret Service. Credential operations allow time
+  to create or unlock the keyring, and the app warns when a save fails.
 - The back button uses a standard arrow glyph.
 - Open .exe with Proton keeps offering Install when setup fails and explains
   how to meet prerequisites such as `multilib`. Startup preserves partial setup

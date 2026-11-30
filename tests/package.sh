@@ -82,6 +82,8 @@ check "package: commands on PATH lead into the tree" \
   '[[ $(readlink -f "$pkgroot/usr/bin/omarchy-tool") == "$pkgshare/bin/omarchy-tool" && $(readlink -f "$pkgroot/usr/bin/omarchy-tool-app") == "$pkgshare/bin/omarchy-tool-app" ]]'
 check "package: desktop entry and license are installed" \
   '[[ $(stat -c %a "$pkgroot/usr/share/applications/omarchy-tool.desktop") == 644 && -f $pkgroot/usr/share/licenses/omarchy-tool/LICENSE ]]'
+check "package: includes the Windows desktop icon" \
+  'cmp -- "$repo/windows/omarchy-tool-windows.svg" "$pkgshare/windows/omarchy-tool-windows.svg"'
 check "package: status through /usr/bin says package" \
   'arch_run "$pkgroot/usr/bin/omarchy-tool" status | jq -e ".platform == {omarchy: false, install: \"package\"}" >/dev/null'
 
@@ -109,11 +111,11 @@ check "package: PKGBUILD version follows the manifest" \
   '[[ -n $pkgbuild_ver && $pkgbuild_ver == $(jq -r .version "$repo/manifest.json") ]]'
 check "package: PKGBUILD declares what the tool needs" \
   'bash -c '\''source "$1" && [[ $arch == any ]] || exit 1
-    for dep in quickshell jq polkit hyprland hyprpolkitagent glib2 chromium nautilus nautilus-python gtk4 libadwaita xdg-utils libnotify pacman-contrib; do
+    for dep in quickshell jq polkit hyprland hyprpolkitagent glib2 chromium nautilus nautilus-python gtk4 libadwaita xdg-utils libnotify pacman-contrib gnome-keyring libsecret; do
       [[ " ${depends[*]} " == *" $dep "* ]] || exit 1
     done'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: ships Windows VM helpers, page and optional packages" \
-  '[[ -f $pkgshare/bin/windows-vm.sh && -f $pkgshare/modules/WindowsVm.qml ]] && bash -c '\''source "$1" && [[ "${optdepends[*]}" == *"docker:"* && "${optdepends[*]}" == *"docker-compose:"* && "${optdepends[*]}" == *"nftables:"* && "${optdepends[*]}" == *"freerdp:"* && "${optdepends[*]}" == *"libsecret:"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
+  '[[ -f $pkgshare/bin/windows-vm.sh && -f $pkgshare/bin/windows-vm-rdp-session.py && -f $pkgshare/modules/WindowsVm.qml ]] && bash -c '\''source "$1" && [[ "${optdepends[*]}" == *"docker:"* && "${optdepends[*]}" == *"docker-compose:"* && "${optdepends[*]}" == *"nftables:"* && "${optdepends[*]}" == *"freerdp:"* && "${optdepends[*]}" != *"libsecret:"* && "${optdepends[*]}" != *"gnome-keyring:"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: packaging files parse" \
   'bash -n "$repo/packaging/PKGBUILD" && bash -n "$repo/packaging/omarchy-tool.install" && bash -n "$repo/packaging/build.sh" && bash -n "$repo/packaging/stage.sh"'
 for readme in README.md README.es.md; do

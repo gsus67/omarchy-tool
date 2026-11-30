@@ -47,7 +47,13 @@ echo 'ok - Windows VM and button labels are localized'
 jq -e '.en | .["Windows se está iniciando o Escritorio remoto aún no está activado."] == "Windows is starting or Remote Desktop is still disabled." and
   .["Escribe el usuario de Windows."] == "Enter the Windows username." and
   .["Sin llavero disponible, escribe la contraseña para cada conexión."] == "With no keyring available, enter the password each time you connect." and
+  .["No se pudo guardar la contraseña de Escritorio remoto en el llavero."] == "Could not save the Remote Desktop password in the keyring." and
   .["Ya hay una sesión de Escritorio remoto abierta."] == "A Remote Desktop session is already open." and
+  .["Abrir Windows"] == "Open Windows" and
+  .["Cuando termine la instalación de Windows, usa una vez el botón Conectar por RDP de Omarchy Tool."] == "After Windows Setup finishes, click Connect via RDP in Omarchy Tool once." and
+  .["Iniciar y abrir consola"] == "Start and open console" and
+  (.["Otra conexión de Escritorio remoto tomó el control. Windows sigue encendido."] | contains("Windows is still running.")) and
+  (.["No se apagó Windows automáticamente. Consola: http://127.0.0.1:8006/."] | contains("http://127.0.0.1:8006/")) and
   .["Espera a que termine la operación en curso."] == "Wait for the current operation to finish." and
   (.["En el instalador elige Windows Pro, Education o Enterprise para usar Escritorio remoto. Windows Home carece de servidor RDP."] | contains("Windows Home")) and
   (.["No se pudo abrir la consola en http://127.0.0.1:8006/. Instala Chromium o configura un navegador predeterminado."] | contains("Install Chromium"))' "$repo/i18n/messages.json" >/dev/null

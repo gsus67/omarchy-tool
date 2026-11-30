@@ -109,6 +109,10 @@ if [[ -r $WINDOWS_VM_DIR/owner && $(<"$WINDOWS_VM_DIR/owner") == "$EUID" ]]; the
     esac
   fi
 fi
+if [[ $own_vm == true || -f $state_dir/windows-vm.secret-stored ]] && ! windows_vm_keyring_lock "$runtime"; then
+  printf '%s\n' "$(tool_text 'Espera a que termine la operación con el llavero de Windows.')" >&2
+  exit 1
+fi
 if system_package_owned "$state_dir/exe-icons.icoutils-installed"; then flags+=(--owned-icoutils); fi
 if system_package_owned "$state_dir/exe-proton/umu-installed"; then flags+=(--owned-umu); fi
 if [[ -e $sys || -L $sys || -f $state_dir/compose.applied || -f $state_dir/windows-disks.applied ||
@@ -128,7 +132,7 @@ if [[ $own_vm == true || -f $state_dir/windows-vm.secret-stored ]]; then
     exit 1
   fi
 fi
-if [[ $own_vm == true ]]; then rm -f -- "$vm_desktop" || exit 1; fi
+rm -f -- "$vm_desktop" "$(windows_vm_icon_path)" || exit 1
 
 # The cached Proton cleanup may predate the protected helpers. Remove its
 # ownership marker before invoking its user-session cleanup.

@@ -12,7 +12,7 @@ license=(MIT)
 depends=(
   bash coreutils jq quickshell polkit hyprpolkitagent socat acl systemd hyprland
   python util-linux glib2 chromium nautilus nautilus-python gtk4 libadwaita
-  xdg-utils libnotify pacman-contrib
+  xdg-utils libnotify pacman-contrib iproute2 gnome-keyring libsecret
 )
 optdepends=(
   'networkmanager: network-ip'
@@ -22,7 +22,6 @@ optdepends=(
   'docker-compose: Windows VM'
   'nftables: Windows VM console firewall'
   'freerdp: Windows Remote Desktop'
-  'libsecret: Windows VM credential storage'
 )
 install=omarchy-tool.install
 

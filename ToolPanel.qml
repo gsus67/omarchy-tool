@@ -157,6 +157,13 @@ Scope {
   }
 
   readonly property bool rdpRunning: rdpProc.running
+  function launchWindows() {
+    if (rdpRunning) return
+    error = ""
+    rdpProc.command = [toolPath, "windows-vm", "launch"]
+    rdpProc.running = true
+  }
+
   function runRdp(user, password) {
     if (rdpRunning) return
     error = ""
@@ -290,6 +297,7 @@ Scope {
     onExited: function(exitCode) {
       password = ""
       if (exitCode !== 0) root.error = rdpStderr.text.trim().replace(/^omarchy-tool: /, "")
+      root.refresh()
       Qt.callLater(root.quitIfIdle)
     }
   }
