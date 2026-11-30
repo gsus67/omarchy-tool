@@ -1,7 +1,11 @@
 #!/bin/bash
 # Shared disable/uninstall cleanup; lives outside the plugin for removal.
 set -euo pipefail
-helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+((EUID != 0)) || exit 1
+helper_dir=${1:-${BASH_SOURCE[0]%/*}}
+TOOL_DIR=${2:-}
+library_dir=${TOOL_DIR:+$TOOL_DIR/bin}
+library_dir=${library_dir:-${helper_dir%/*}}
 # Stop the whole preparation process group before removing its files/package.
 if [[ -f $helper_dir/queued ]]; then
   if ! loaded=$(systemctl --user show omarchy-tool-exe-proton-prepare.service --property=LoadState --value); then
@@ -11,12 +15,16 @@ if [[ -f $helper_dir/queued ]]; then
     systemctl --user stop omarchy-tool-exe-proton-prepare.service
   fi
 fi
-if [[ -f $helper_dir/umu-installed ]]; then
-  if [[ -n ${OMARCHY_TOOL_PRIV+x} ]]; then
-    ${OMARCHY_TOOL_PRIV:+$OMARCHY_TOOL_PRIV} /usr/bin/bash "$helper_dir/package.sh" remove
-  else
-    pkexec /usr/bin/bash "$helper_dir/package.sh" remove
-  fi
+if [[ -f $helper_dir/umu-installed && ! -L $helper_dir/umu-installed ]]; then
+  # shellcheck source=/dev/null
+  source "$library_dir/i18n.sh"
+  # shellcheck source=/dev/null
+  source "$library_dir/privileged.sh"
+  # shellcheck source=/dev/null
+  source "$library_dir/system-trust.sh"
+  # shellcheck source=/dev/null
+  source "$library_dir/system-helpers.sh"
+  system_run proton-package remove --owned
 fi
 python3 "$helper_dir/mime.py" remove "$helper_dir"
 if [[ -f $helper_dir/downloaded && -f $helper_dir/compat-dirs ]]; then

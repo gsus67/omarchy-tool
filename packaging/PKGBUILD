@@ -1,0 +1,35 @@
+# Maintainer: Omarchy Tool contributors
+# shellcheck shell=bash disable=SC2034,SC2154
+# pkgver follows manifest.json's version; tests/package.sh checks they match.
+
+pkgname=omarchy-tool
+pkgver=0.0.44
+pkgrel=1
+pkgdesc='Switchable system tools for Omarchy and Arch Linux (Hyprland)'
+arch=(any)
+url='https://github.com/gsus67/omarchy-tool'
+license=(MIT)
+depends=(bash coreutils jq quickshell polkit socat acl systemd hyprland python util-linux)
+optdepends=(
+  'hyprpolkitagent: password prompts outside Omarchy'
+  'networkmanager: network-ip'
+  'nautilus: disk-tiles'
+  'nautilus-python: disk-tiles'
+  'gtk4: disk-tiles'
+  'libadwaita: disk-tiles'
+  'icoutils: exe-icons'
+  'umu-launcher: exe-proton'
+  'libnotify: notifications outside Omarchy'
+  'xdg-utils: opening folders and links'
+)
+install=omarchy-tool.install
+
+# build.sh stages the current checkout into this local archive before makepkg.
+# The checkout supplies all the files, so there is no upstream hash to pin.
+source=(omarchy-tool-source.tar)
+noextract=(omarchy-tool-source.tar)
+sha256sums=(SKIP)
+
+package() {
+  tar --no-same-owner -xpf "$srcdir/omarchy-tool-source.tar" -C "$pkgdir"
+}

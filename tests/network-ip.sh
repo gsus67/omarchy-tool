@@ -137,8 +137,11 @@ check "network-ip page switches DNS provider" '[[ $(ni ".network.adapters[1].dns
 reset_nm
 
 printf 'Cloudflare\n' >"$nm/global-dns"
-lines=$(wc -l <"$nm/modify.log")
-check "network-ip leaves DNS to Omarchy while its global DNS is set" '! bash "$helper" dns eth0 Google --notify 2>/dev/null && [[ $(wc -l <"$nm/modify.log") == "$lines" && $(bash "$helper" dns eth0) == DHCP && $(ni .network.globalDns) == Cloudflare ]] && grep -q "Cloudflare" "$work/notify-all.log"'
+modify_count() { if [[ -f $nm/modify.log ]]; then wc -l <"$nm/modify.log"; else echo 0; fi; }
+# check reads this value through eval.
+# shellcheck disable=SC2034
+lines=$(modify_count)
+check "network-ip leaves DNS to Omarchy while its global DNS is set" '! bash "$helper" dns eth0 Google --notify 2>/dev/null && [[ $(modify_count) == "$lines" && $(bash "$helper" dns eth0) == DHCP && $(ni .network.globalDns) == Cloudflare ]] && grep -q "Cloudflare" "$work/notify-all.log"'
 check "network-ip still changes IP while Omarchy DNS is set" 'bash "$helper" ip eth0 DHCP'
 reset_nm
 

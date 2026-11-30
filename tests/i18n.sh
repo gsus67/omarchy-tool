@@ -4,12 +4,25 @@ set -euo pipefail
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 work=$(mktemp -d "${OMARCHY_TOOL_TEST_PARENT:-/tmp}/omarchy-tool-i18n.XXXXXX")
 trap 'rm -rf -- "$work"' EXIT
-mkdir -p "$work/config" "$work/state" "$work/usb" "$work/hid" "$work/disk"
+# shellcheck source=tests/command-guards.sh
+source "$repo/tests/command-guards.sh"
+test_guard_init "$work"
+trap 'test_guard_cleanup "$?" "$work"' EXIT
+export OMARCHY_TOOL_PRIV=false
+mkdir -p "$work/config" "$work/state" "$work/runtime" "$work/usb" "$work/hid" "$work/disk"
+export HOME="$work/home/user"
+umask 022
+export OMARCHY_TOOL_SHARE_BASES="${HOME%/*}" OMARCHY_TOOL_TRUSTED_UID="$EUID"
+mkdir -p -- "$HOME"
+
+export XDG_CONFIG_HOME="$HOME/.config" XDG_DATA_HOME="$HOME/.local/share" XDG_STATE_HOME="$HOME/.local/state"
 export OMARCHY_TOOL_CONFIG_DIR="$work/config" OMARCHY_TOOL_STATE_DIR="$work/state"
+export XDG_RUNTIME_DIR="$work/runtime"
 export OMARCHY_TOOL_USB_SYS="$work/usb" OMARCHY_TOOL_HIDRAW_SYS="$work/hid"
 export OMARCHY_TOOL_COMPOSE="$work/compose.yml" OMARCHY_TOOL_VM_PID=""
+export OMARCHY_TOOL_OMARCHY=/usr/bin/false
 printf '{}\n' > "$OMARCHY_TOOL_COMPOSE"
-jq -n --arg path "$work/disk" '{modules:{"windows-disks":{enabled:true,disks:[{path:$path,name:"Mi disco",letter:"X"}]},"usb-windows":{enabled:true,devices:[]},"web-devices":{enabled:true,devices:[{id:"093a:822a",name:"Ratón mío"}]},"exe-icons":{enabled:true},"exe-proton":{enabled:true}}}' > "$work/config/config.json"
+jq -n --arg path "$HOME" '{modules:{"windows-disks":{enabled:true,disks:[{path:$path,name:"Mi disco",letter:"X"}]},"usb-windows":{enabled:true,devices:[]},"web-devices":{enabled:true,devices:[{id:"093a:822a",name:"Ratón mío"}]},"exe-icons":{enabled:true},"exe-proton":{enabled:true}}}' > "$work/config/config.json"
 
 english=$(LC_ALL=C.UTF-8 LC_MESSAGES=es_ES.UTF-8 "$repo/bin/omarchy-tool" status)
 jq -e '.language=="en" and .modules["windows-disks"].summary=="Sharing 1 disk" and .modules["usb-windows"].summary=="0 in Windows" and .modules["web-devices"].summary=="1 with access" and .modules["exe-icons"].summary=="Enabled" and .modules["exe-proton"].summary=="Enabled"' <<< "$english" >/dev/null
@@ -23,6 +36,12 @@ echo 'ok - Spanish regional locales translate all module summaries'
 LC_ALL=C.UTF-8 bash -c 'source "$1/bin/i18n.sh"; [[ $(tool_text "no existe la carpeta: %1" "a&b") == "folder does not exist: a&b" ]]' _ "$repo"
 env -u LC_ALL LC_MESSAGES=es LANG=en_US.UTF-8 bash -c 'source "$1/bin/i18n.sh"; [[ $(tool_text "unknown command or module: %1" example) == "comando o módulo desconocido: example" ]]' _ "$repo"
 echo 'ok - message locale precedence and literal argument interpolation'
+LC_ALL=C.UTF-8 bash -c 'source "$1/bin/i18n.sh"; source "$1/bin/share-paths.sh"; [[ $(share_path_message nested /tmp) == "Share a mounted disk or your whole home folder." && $(tool_text "Hay carpetas compartidas inseguras en Windows. Autoriza su retirada cuando se pida tu contraseña.") == "Windows has unsafe shares. Authorize their removal when asked for your password." ]]' _ "$repo"
+env -u LC_ALL LC_MESSAGES=es bash -c 'source "$1/bin/i18n.sh"; source "$1/bin/share-paths.sh"; [[ $(share_path_message owner /tmp) == "La ruta compartida tiene propietario o permisos inseguros." ]]' _ "$repo"
+echo 'ok - new Windows share diagnostics are translated'
+# shellcheck disable=SC2016 # The child shell expands its own arguments.
+env -u LC_ALL LC_MESSAGES=es bash -c 'source "$1/bin/i18n.sh"; [[ $(tool_text "Keeping %1 because another package depends on it." icoutils) == "Se conserva icoutils porque otro paquete depende de él." ]]' _ "$repo"
+echo 'ok - package retention warning is translated'
 
 mkdir -p "$work/prefix/drive_c/users/steamuser/Saved Games/Mi Juego"
 printf x >"$work/prefix/drive_c/users/steamuser/Saved Games/Mi Juego/slot"
@@ -47,7 +66,7 @@ export OMARCHY_TOOL_CLEANUP_COREDUMP_DIR="$work/cleanup-core" OMARCHY_TOOL_CLEAN
 [[ $(LC_ALL=C.UTF-8 "$repo/bin/omarchy-tool" cleanup list | jq -r '.categories[0].rows[0].folders[0].name') == "Mi Caché" ]]
 echo 'ok - cleanup errors are translated; folder names are unchanged'
 
-for page in "$repo/ToolPanel.qml" "$repo"/modules/*.qml; do
+while IFS= read -r -d '' page; do
   /usr/lib/qt6/bin/qmlformat "$page" >/dev/null
-done
+done < <(find "$repo"/ToolPanel.qml "$repo"/modules "$repo"/app -type f -name '*.qml' -print0)
 echo 'ok - translated QML pages parse'

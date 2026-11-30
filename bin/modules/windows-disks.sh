@@ -28,10 +28,43 @@ windows_disks_valid_name() {
   [[ $1 =~ ^[A-Za-z0-9._-][A-Za-z0-9\ ._-]{0,31}$ ]]
 }
 
-# Same rule compose-edit.sh enforces as root.
+windows_disks_share_reason() {
+  share_path_reason "$1"
+}
+
 windows_disks_valid_path() {
-  [[ $1 =~ ^/(mnt|media|run/media|home)/[^\"\\:,#$'\n']+$ ]] &&
-    [[ $1 != */.. && $1 != */../* && $1 != */. && $1 != */./* ]]
+  [[ -z $(windows_disks_share_reason "$1") ]]
+}
+
+# Prefer the actual binds where the compose is readable. Other sessions
+# have only the applied record, including the pre-USB format.
+windows_disks_applied_problem() {
+  [[ -f $COMPOSE_FILE ]] || return 0
+  local path reason offline=false
+  while IFS= read -r path; do
+    reason=$(windows_disks_share_reason "$path")
+    case $reason in
+      '') ;;
+      missing|unmounted) offline=true ;;
+      *) printf 'unsafe\n'; return ;;
+    esac
+  done < <(
+    if [[ -r $COMPOSE_FILE ]]; then
+      sed -n -E 's@^[[:space:]]*-[[:space:]]+"?(.*):/shared[23]"?[[:space:]]*$@\1@p' -- "$COMPOSE_FILE"
+    else
+      local record
+      record=$(compose_record)
+      if [[ -f $record ]]; then
+        sed -n '2,$s/^--share //p' -- "$record"
+      fi
+      if [[ -f $STATE_DIR/windows-disks.applied ]]; then
+        tail -n +2 -- "$STATE_DIR/windows-disks.applied"
+      fi
+    fi
+  )
+  # Docker may create a missing bind source or use the directory left
+  # underneath an unmounted disk. Retire the bind while keeping the choice.
+  if [[ $offline == true ]]; then printf 'offline\n'; fi
 }
 
 # Drop trailing slashes, so /mnt/datos/ and /mnt/datos are one disk.
@@ -39,18 +72,6 @@ windows_disks_normalize() {
   local path=$1
   while [[ $path == */ ]]; do path=${path%/}; done
   printf '%s\n' "$path"
-}
-
-# A disk under /mnt, /media or /run/media only counts while something is
-# mounted there; otherwise Windows would see the empty mount-point folder.
-windows_disks_available() {
-  local path=$1 target
-  [[ -d $path ]] || return 1
-  if [[ $path =~ ^/(mnt|media|run/media)/ ]]; then
-    target=$(findmnt -no TARGET -T "$path" 2>/dev/null | head -n1)
-    [[ -n $target && $target != / && $target != /home ]] || return 1
-  fi
-  return 0
 }
 
 windows_disks_candidates_json() {
@@ -62,19 +83,24 @@ windows_disks_candidates_json() {
       | unique_by(.path)' 2>/dev/null || echo '[]'
 }
 
-# Saved disks as NUL-separated name/path pairs.
-windows_disks_saved() {
-  config_get -j '.modules["windows-disks"].disks // [] | .[] | .name + "\u0000" + .path + "\u0000"'
-}
-
-# Folders that should be shared right now: the saved disks while enabled.
-windows_disks_desired() {
+# Only eligible rows consume a Windows share number. Keep the path as an
+# individual value even if the older configuration contains control bytes.
+windows_disks_share_rows() {
   windows_disks_enabled || return 0
-  config_get -r '.modules["windows-disks"].disks // [] | .[] | .path' | head -n "$WINDOWS_DISKS_MAX"
+  local letter name path count=0
+  while IFS= read -r -d '' letter && IFS= read -r -d '' name && IFS= read -r -d '' path; do
+    windows_disks_valid_path "$path" || continue
+    printf '%s\0%s\0%s\0' "$letter" "$name" "$path"
+    count=$((count + 1))
+    ((count < WINDOWS_DISKS_MAX)) || break
+  done < <(windows_disks_saved)
 }
 
 windows_disks_compose_args() {
-  windows_disks_desired | sed 's/^/--share /'
+  local letter name path
+  while IFS= read -r -d '' letter && IFS= read -r -d '' name && IFS= read -r -d '' path; do
+    printf '%s\n' "--share $path"
+  done < <(windows_disks_share_rows)
 }
 
 # Free letter for a new disk: the first of X, Y, W, ... not taken by another
@@ -102,7 +128,7 @@ windows_disks_sync_windows_folder() {
       mv -f -- "$root/$f" "$folder/$f"
     fi
   done
-  if [[ $(windows_disks_desired) != "" && -f $COMPOSE_FILE && -d $WINDOWS_DISKS_SHARED ]]; then
+  if [[ $(windows_disks_compose_args) != "" && -f $COMPOSE_FILE && -d $WINDOWS_DISKS_SHARED ]]; then
     mkdir -p -- "$folder"
     cp -f -- "$TOOL_DIR/windows/omarchy-tool.ps1" "$TOOL_DIR/windows/Activar discos.cmd" \
       "$TOOL_DIR/windows/Quitar discos.cmd" "$folder/"
@@ -110,7 +136,7 @@ windows_disks_sync_windows_folder() {
     while IFS= read -r -d '' letter && IFS= read -r -d '' name && IFS= read -r -d '' path; do
       printf '%s|\\\\host.lan\\Data%s|%s\r\n' "$letter" "$index" "$name" >>"$folder/discos.txt"
       index=$((index + 1))
-    done < <(config_get -j '.modules["windows-disks"].disks // [] | .[:2][] | (.letter // "X") + "\u0000" + .name + "\u0000" + .path + "\u0000"')
+    done < <(windows_disks_share_rows)
     : >"$folder/.plugin-activo"
   elif [[ -d $folder ]]; then
     windows_disks_retire_windows_folder "$folder"
@@ -154,6 +180,11 @@ windows_disks_fill_letters() {
   done < <(config_get -r '.modules["windows-disks"].disks // [] | .[] | select(.letter == null) | .path')
 }
 
+# Only with Omarchy's Windows VM installed.
+windows_disks_available() {
+  [[ -f $COMPOSE_FILE ]]
+}
+
 windows_disks_apply() {
   windows_disks_cleanup_rdp
   windows_disks_fill_letters
@@ -162,31 +193,53 @@ windows_disks_apply() {
 }
 
 windows_disks_status() {
-  local installed=false enabled=false applied=false disks='[]' candidates index=2
+  local installed=false enabled=false applied=false unsafe=false disks='[]' candidates index=2 problem
   [[ -f $COMPOSE_FILE ]] && installed=true
   windows_disks_enabled && enabled=true
-  compose_in_sync --share && applied=true
+  problem=$(windows_disks_applied_problem)
+  if [[ $problem == unsafe ]]; then
+    unsafe=true
+  elif [[ -z $problem ]] && compose_in_sync --share; then
+    applied=true
+  fi
 
-  local name path letter available
-  while IFS= read -r -d '' name && IFS= read -r -d '' path && IFS= read -r -d '' letter; do
+  local name path letter reason shareable share
+  while IFS= read -r -d '' letter && IFS= read -r -d '' name && IFS= read -r -d '' path; do
     [[ -n $path ]] || continue
-    available=false
-    windows_disks_available "$path" && available=true
-    disks=$(jq -c --arg name "$name" --arg path "$path" --arg letter "$letter" --argjson available "$available" \
-      --arg share "\\\\host.lan\\Data$index" \
-      '. + [{name: $name, path: $path, letter: $letter, available: $available, share: $share}]' <<<"$disks")
-    index=$((index + 1))
-  done < <(config_get -j '.modules["windows-disks"].disks // [] | .[] | .name + "\u0000" + .path + "\u0000" + (.letter // "X") + "\u0000"')
+    reason=$(windows_disks_share_reason "$path")
+    shareable=false
+    share=''
+    if [[ -z $reason && $index -lt $((2 + WINDOWS_DISKS_MAX)) ]]; then
+      shareable=true
+      share="\\\\host.lan\\Data$index"
+      index=$((index + 1))
+    fi
+    disks=$(jq -c --arg name "$name" --arg path "$path" --arg letter "$letter" --arg reason "$reason" \
+      --argjson shareable "$shareable" --arg share "$share" \
+      '. + [{name: $name, path: $path, letter: $letter, available: $shareable,
+        shareable: $shareable, reason: $reason, share: $share}]' <<<"$disks")
+  done < <(windows_disks_saved)
 
-  candidates=$(windows_disks_candidates_json)
+  local candidate path_reason
+  candidates='[]'
+  while IFS= read -r candidate; do
+    IFS= read -r -d '' path < <(jq -j '.path + "\u0000"' <<<"$candidate")
+    path_reason=$(windows_disks_share_reason "$path")
+    candidates=$(jq -c --argjson candidate "$candidate" --arg reason "$path_reason" \
+      '. + [$candidate + {shareable: ($reason == ""), reason: $reason}]' <<<"$candidates")
+  done < <(windows_disks_candidates_json | jq -c '.[]')
   jq -n --argjson enabled "$enabled" --argjson installed "$installed" --argjson applied "$applied" \
-    --argjson disks "$disks" --argjson candidates "$candidates" --argjson max "$WINDOWS_DISKS_MAX" \
+    --argjson unsafe "$unsafe" --argjson disks "$disks" --argjson candidates "$candidates" --argjson max "$WINDOWS_DISKS_MAX" \
     --argjson lettersSet "$([[ -e "$WINDOWS_DISKS_SHARED/Omarchy Tool/Discos/.letras-puestas" ]] && echo true || echo false)" \
-    '{enabled: $enabled, vmInstalled: $installed, applied: $applied, max: $max, disks: $disks, lettersSet: $lettersSet,
-      summary: (if ($installed | not) then "Windows no está instalado"
-        elif $enabled then "Comparte " + ($disks | length | tostring) + (if ($disks | length) == 1 then " disco" else " discos" end)
-        else "Desactivado" end),
+    '{enabled: $enabled, vmInstalled: $installed, applied: $applied, unsafeApplied: $unsafe, max: $max,
+      disks: $disks, lettersSet: $lettersSet,
       candidates: [$candidates[] | . as $c | . + {selected: any($disks[]; .path == $c.path)}]}'
+}
+
+windows_disks_saved() {
+  config_get -j '.modules["windows-disks"].disks // [] | .[] |
+    select([.name, .path, (.letter // "X")] | all(if type == "string" then contains("\u0000") | not else false end)) |
+    (.letter // "X") + "\u0000" + .name + "\u0000" + .path + "\u0000"'
 }
 
 windows_disks_enable() {
@@ -201,12 +254,12 @@ windows_disks_disable() {
 
 # add <path> [name]
 windows_disks_add() {
-  local path=${1:-} name=${2:-} count
+  local path=${1:-} name=${2:-} count reason
   [[ -n $path ]] || fail "usage: omarchy-tool windows-disks add <path> [name]"
+  share_path_chars "$path" || fail "$(share_path_message chars "$path")"
   path=$(windows_disks_normalize "$path")
-  windows_disks_valid_path "$path" || fail "$(tool_text 'solo se pueden compartir carpetas de /mnt, /media, /run/media o /home: %1' "$path")"
-  [[ -d $path ]] || fail "$(tool_text 'no existe la carpeta: %1' "$path")"
-  [[ $(realpath -e -- "$path") == "$path" ]] || fail "$(tool_text 'la ruta pasa por un enlace; usa la ruta real: %1' "$(realpath -e -- "$path")")"
+  reason=$(windows_disks_share_reason "$path")
+  [[ -z $reason ]] || fail "$(share_path_message "$reason" "$path")"
   count=$(config_get '[.modules["windows-disks"].disks // [] | .[] | select(.path != $path)] | length' --arg path "$path")
   ((count < WINDOWS_DISKS_MAX)) || fail "$(tool_text 'máximo %1 discos; quita uno antes' "$WINDOWS_DISKS_MAX")"
   if [[ -z $name ]]; then
@@ -256,10 +309,12 @@ windows_disks_letter() {
 
 # remove <path>
 windows_disks_remove() {
-  local path=${1:-}
+  local path=${1:-} normalized
   [[ -n $path ]] || fail "usage: omarchy-tool windows-disks remove <path>"
-  path=$(windows_disks_normalize "$path")
-  config_update '.modules["windows-disks"].disks = ((.modules["windows-disks"].disks // []) | map(select(.path != $path)))' \
-    --arg path "$path"
+  normalized=$path
+  while [[ $normalized == */ ]]; do normalized=${normalized%/}; done
+  # shellcheck disable=SC2016 # $path and $normalized are jq arguments.
+  config_update '.modules["windows-disks"].disks |= (. // [] | map(select(.path != $path and .path != $normalized)))' \
+    --arg path "$path" --arg normalized "$normalized"
   windows_disks_apply
 }

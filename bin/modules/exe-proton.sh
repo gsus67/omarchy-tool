@@ -12,22 +12,27 @@ exe_proton_adoptable() {
 }
 
 exe_proton_apply() {
-  local compat version present=false
+  local compat version present=false status=0
   if ! exe_proton_enabled; then
     if [[ -d $EXE_PROTON_STATE ]]; then
-      bash "$EXE_PROTON_STATE/cleanup.sh" || fail 'no se pudo desactivar Proton'
+      bash "$TOOL_DIR/bin/exe-proton-cleanup.sh" "$EXE_PROTON_STATE" "$TOOL_DIR" ||
+        fail 'no se pudo desactivar Proton'
     fi
     return 0
   fi
   mkdir -p -- "$EXE_PROTON_STATE"
   install_uninstaller
-  install -m 0644 -- "$TOOL_DIR/bin/exe-proton.sh" "$EXE_PROTON_STATE/package.sh"
+  rm -f -- "$EXE_PROTON_STATE/package.sh"
   install -m 0644 -- "$TOOL_DIR/bin/exe-proton-mime.py" "$EXE_PROTON_STATE/mime.py"
   install -m 0644 -- "$TOOL_DIR/bin/exe-proton-cleanup.sh" "$EXE_PROTON_STATE/cleanup.sh"
   install -m 0644 -- "$TOOL_DIR/bin/exe-proton-prepare.sh" "$EXE_PROTON_STATE/prepare.sh"
   install -m 0755 -- "$TOOL_DIR/bin/run-exe.sh" "$EXE_PROTON_STATE/run-exe"
   if ! pacman -Q umu-launcher >/dev/null 2>&1; then
-    privileged /usr/bin/bash "$EXE_PROTON_STATE/package.sh" install || fail 'no se pudo instalar umu-launcher'
+    system_run proton-package install || status=$?
+    if pacman -Q umu-launcher >/dev/null 2>&1; then
+      system_mark_package "$EXE_PROTON_STATE/umu-installed" || fail 'no se pudo instalar umu-launcher'
+    fi
+    ((status == 0)) || fail 'no se pudo instalar umu-launcher'
   fi
   python3 "$EXE_PROTON_STATE/mime.py" apply "$EXE_PROTON_STATE" || fail 'no se pudieron configurar los tipos MIME de Windows'
 

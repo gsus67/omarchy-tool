@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Resolve the bind mounts emitted by compose-edit.sh without a daemon."""
+
+import os
+from pathlib import Path
+import re
+import sys
+
+REFERENCE = re.compile(r"\$\$|\$([A-Za-z_]\w*)|\$\{([A-Za-z_]\w*)(:?-[^}]*)?\}")
+BIND = re.compile(r'^\s*- "(.*):(/shared[23])"\s*$')
+BIND_ENV = {**os.environ, "HOME": "/root"}
+
+
+def substitute(match):
+    if match[0] == "$$":
+        return "$"
+    name = match[1] or match[2]
+    value = BIND_ENV.get(name)
+    default = match[3]
+    if default and (value is None or (default.startswith(":") and not value)):
+        return default.split("-", 1)[1]
+    return value or ""
+
+
+def main():
+    if len(sys.argv) != 4 or sys.argv[1] != "-f" or sys.argv[3] not in ("up", "config"):
+        return 77
+    for line in Path(sys.argv[2]).read_text().splitlines():
+        bind = BIND.match(line)
+        if bind:
+            source = Path(REFERENCE.sub(substitute, bind[1])).resolve()
+            print(f"MOUNT {source} {bind[2]}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

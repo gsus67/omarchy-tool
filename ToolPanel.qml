@@ -5,8 +5,8 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Omarchy Tool: one bar icon, one panel. The panel opens on a list with one
-// button per module; a button opens that module's own page.
+// Omarchy Tool standalone window. It opens on a list with one button per
+// module; a button opens that module's own page.
 //
 // All state and side effects live in bin/omarchy-tool; this file only shows
 // `omarchy-tool status` and runs module actions. Each module's page is a QML
@@ -14,12 +14,28 @@ import qs.Ui
 // and calls `tool.run([...])`. Every module reports `status.enabled` and has
 // `enable`/`disable` actions for its list switch. Add a module by listing it
 // in `modules` below.
-Panel {
+Scope {
   id: root
-  moduleName: "io.github.gsus67.omarchy-tool"
-  ipcTarget: "omarchy-tool"
-  // Own handler (the base one has no page()): omarchy-shell omarchy-tool page <module-id>
-  manageIpc: false
+  property string ipcTarget: "omarchy-tool"
+  readonly property bool opened: panelWindow.visible
+  property color barForeground: Commons.Color.foreground
+  property color windowBackground: Commons.Color.background
+  property var windowBorderSpec: Border.popupSpec()
+
+  property bool closeWhenIdle: false
+  function open() {
+    closeWhenIdle = false
+    panelWindow.visible = true
+  }
+  function close() {
+    closeWhenIdle = true
+    panelWindow.visible = false
+    Qt.callLater(root.quitIfIdle)
+  }
+  function quitIfIdle() {
+    if (closeWhenIdle && !busy && queue.length === 0) Qt.quit()
+  }
+  function toggle() { opened ? close() : open() }
 
   IpcHandler {
     target: root.ipcTarget
@@ -34,13 +50,17 @@ Panel {
       return JSON.stringify({ busy: root.busy, message: root.feedback, error: root.error,
         diskTiles: root.moduleStatus("disk-tiles") })
     }
+    function list(): string {
+      return root.listModules.map(function(m) { return m.id }).join(",")
+    }
     function setEnabled(id: string, enabled: bool): bool {
       var module = root.modules.filter(function(m) { return m.id === id && m.switchable !== false })[0]
-      if (!module || root.busy) return false
+      if (!module || root.busy || !root.moduleAvailable(id)) return false
       root.run([id, enabled ? "enable" : "disable"])
       return true
     }
     function page(id: string): void {
+      if (!root.moduleAvailable(id)) return
       for (var i = 0; i < root.modules.length; i++) {
         if (root.modules[i].id === id) {
           root.open()
@@ -57,7 +77,7 @@ Panel {
     { id: "windows-disks", group: "Windows", title: root.t("Discos en Windows"), source: "modules/WindowsDisks.qml" },
     { id: "usb-windows", group: "Windows", title: root.t("Periféricos en Windows"), hint: root.t("SUPER + ALT + U: devolver todo a Linux"), source: "modules/UsbWindows.qml" },
     { id: "web-devices", group: root.t("Navegador"), title: root.t("Periféricos en navegador"), source: "modules/WebDevices.qml" },
-    { id: "extras", group: "Omarchy", title: root.t("Extras"), switchable: false },
+    { id: "extras", group: root.onOmarchy ? "Omarchy" : root.t("Sistema"), title: root.t("Extras"), switchable: false },
     { id: "disk-tiles", parent: "extras", title: root.t("Discos en mosaicos"), source: "modules/DiskTiles.qml" },
     { id: "exe-icons", parent: "extras", title: root.t("Iconos de .exe"), source: "modules/ExeIcons.qml" },
     { id: "exe-proton", parent: "extras", title: root.t("Abrir .exe con Proton"), source: "modules/ExeProton.qml" },
@@ -68,9 +88,15 @@ Panel {
   ]
 
   // Both levels use the same list delegate and ModuleButton below.
+  // A module the backend reports as unavailable on this system is left out;
+  // a status without `available` (older backend) shows everything.
   readonly property var listModules: modules.filter(function(module) {
-    return current === null ? !module.parent : current.id === "extras" && module.parent === "extras"
+    return (current === null ? !module.parent : current.id === "extras" && module.parent === "extras")
+      && root.moduleAvailable(module.id)
   })
+  // Omarchy unless the backend says otherwise.
+  readonly property bool onOmarchy: !(status && status.platform && status.platform.omarchy === false)
+  function moduleAvailable(id) { return moduleStatus(id).available !== false }
   readonly property string toolPath: decodeURIComponent(String(Qt.resolvedUrl("bin/omarchy-tool")).replace(/^file:\/\//, ""))
   property var status: ({})
   property var translations: ({})
@@ -177,7 +203,11 @@ Panel {
   }
 
   function pump() {
-    if (actionProc.running || pendingFeedback !== null || queue.length === 0) return
+    if (actionProc.running || pendingFeedback !== null) return
+    if (queue.length === 0) {
+      quitIfIdle()
+      return
+    }
     var next = queue[0]
     queue = queue.slice(1)
     busy = true
@@ -192,87 +222,13 @@ Panel {
     actionProc.running = true
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
-
-  onOpenedChanged: {
+  function syncOpenedState() {
     if (opened) refresh()
     else { current = null; back() }
   }
+  onOpenedChanged: syncOpenedState()
 
-  readonly property string pluginDir: toolPath.replace(/\/bin\/omarchy-tool$/, "")
-
-  // Re-sync side effects at shell start: Omarchy may have rewritten the
-  // Windows entry (reinstall) while the shell was down.
-  Component.onCompleted: run(["apply"])
-
-  // `omarchy plugin remove` deletes our folder and then unloads us, without
-  // running any plugin code. Hand off to the uninstaller copy outside the
-  // folder; it does nothing unless the folder is really gone, so a shell
-  // restart or a hot reload leaves everything as is.
-  Component.onDestruction: {
-    var uninstaller = status && status.uninstaller ? String(status.uninstaller) : ""
-    if (uninstaller === "") return
-    Quickshell.execDetached(["bash", "-c", 'sleep 3; [ -f "$1" ] && exec bash "$1" "$2"',
-      "omarchy-tool-cleanup", uninstaller, pluginDir])
-  }
-
-  // Auto-update: check GitHub a couple of minutes after the shell starts,
-  // then every six hours. `omarchy-tool self-update` does nothing when there
-  // is no newer version.
-  Process {
-    id: updateProc
-    command: [root.toolPath, "self-update"]
-  }
-
-  Timer {
-    interval: 2 * 60 * 1000
-    running: true
-    onTriggered: {
-      updateProc.running = true
-      updateTimer.running = true
-    }
-  }
-
-  Timer {
-    id: updateTimer
-    interval: 6 * 60 * 60 * 1000
-    repeat: true
-    onTriggered: if (!updateProc.running) updateProc.running = true
-  }
-
-  // Periféricos en Windows: every couple of seconds a cheap probe tells
-  // whether Windows is running (QEMU pid) and whether "Devolver periféricos a
-  // Linux" was run inside it. When Windows appears, devices whose switch is on
-  // go over (sync-live); a request gives everything back. Every bar instance
-  // probes, the tool serializes and later runs find nothing left to do.
-  readonly property var usbStatus: moduleStatus("usb-windows")
-  readonly property bool usbWatch: usbStatus.enabled === true && !!usbStatus.watcher
-  property string usbVmPid: ""
-
-  Process {
-    id: usbProbe
-    command: ["bash", root.usbStatus.watcher || "", root.usbStatus.requestFile || ""]
-    stdout: StdioCollector {
-      waitForEnd: true
-      onStreamFinished: {
-        var pid = (String(text).match(/pid=(\d*)/) || [])[1] || ""
-        if (/request=1/.test(text)) root.run(["usb-windows", "check-request"])
-        if (pid !== root.usbVmPid) {
-          root.usbVmPid = pid
-          if (pid !== "") root.run(["usb-windows", "sync-live"])
-          else root.refresh()
-        }
-      }
-    }
-  }
-
-  Timer {
-    interval: 2000
-    repeat: true
-    running: root.usbWatch
-    onTriggered: if (!usbProbe.running) usbProbe.running = true
-  }
+  Component.onCompleted: syncOpenedState()
 
   Process {
     id: statusProc
@@ -300,21 +256,29 @@ Panel {
   Timer {
     interval: 2000
     repeat: true
-    running: root.opened && root.moduleStatus("disk-tiles").enabled === true
+    running: root.opened && (root.moduleStatus("disk-tiles").enabled === true
+      || root.moduleStatus("usb-windows").vmInstalled === true)
     onTriggered: if (!root.busy && !statusProc.running) root.refresh()
   }
 
   Process {
     id: actionProc
     stderr: StdioCollector {
+      id: actionStderr
       waitForEnd: true
-      onStreamFinished: {
-        var message = String(text || "").trim()
-        if (message !== "") root.error = message.replace(/^omarchy-tool: /, "")
-      }
     }
     onRunningChanged: if (running) root.error = ""
     onExited: function(exitCode) {
+      if (exitCode !== 0) {
+        var stderr = actionStderr.text.trim()
+        if (root.activeAction[0] === "cleanup") {
+          // The CLI prints command diagnostics before its translated summary.
+          var summary = /(?:^|\n)omarchy-tool: ([^\n]+)$/.exec(stderr)
+          root.error = summary ? summary[1] : root.t("No se pudo completar la limpieza.")
+        } else {
+          root.error = stderr.replace(/^omarchy-tool: /, "")
+        }
+      }
       if (root.isSwitch(root.activeAction)) {
         root.pendingFeedback = { args: root.activeAction.slice(), exitCode: exitCode }
       } else root.busy = false
@@ -323,149 +287,146 @@ Panel {
     }
   }
 
-  BarIconButton {
-    id: button
-    anchors.fill: parent
-    bar: root.bar
-    text: "󰦬"
-    tooltipText: "Omarchy Tool"
-    onPressed: function(mouseButton) {
-      if (mouseButton === Qt.LeftButton) root.toggle()
-    }
-  }
+  FloatingWindow {
+    id: panelWindow
+    visible: true
+    onClosed: root.close()
+    implicitWidth: 520
+    implicitHeight: 720
+    title: "Omarchy Tool"
+    color: "transparent"
 
-  KeyboardPanel {
-    id: panel
-    anchorItem: button
-    owner: root
-    bar: root.bar
-    open: root.opened
-    focusTarget: keyCatcher
-    contentWidth: panel.fittedContentWidth(Style.space(400))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight)
-
-    PanelKeyCatcher {
-      id: keyCatcher
+    BorderSurface {
       anchors.fill: parent
-      blocked: root.typing
-      // Esc steps back to the list first, then closes.
-      onCloseRequested: root.current ? root.back() : root.close()
-      onMoveRequested: function(dx, dy) { root.moveCursor(dy !== 0 ? dy : dx) }
-      onActivateRequested: if (root.listModules.length > 0) root.openModule(root.listModules[Math.max(0, root.cursorIndex)])
-      onTabRequested: function(direction) { root.switchPanel(direction) }
+      color: root.windowBackground
+      borderSpec: root.windowBorderSpec
 
-      Flickable {
+      KeyboardPanel {
+        id: panel
         anchors.fill: parent
-        contentHeight: column.implicitHeight
-        clip: true
-        boundsBehavior: Flickable.StopAtBounds
+        owner: root
+        open: root.opened
+        focusTarget: keyCatcher
 
-        Column {
-          id: column
-          width: parent.width
-          spacing: Style.space(12)
+        PanelKeyCatcher {
+          id: keyCatcher
+          anchors.fill: parent
+          anchors.margins: Style.spacing.panelPadding
+          blocked: root.typing
+          // Esc steps back to the list first, then closes.
+          onCloseRequested: root.current ? root.back() : root.close()
+          onMoveRequested: function(dx, dy) { root.moveCursor(dy !== 0 ? dy : dx) }
+          onActivateRequested: if (root.listModules.length > 0) root.openModule(root.listModules[Math.max(0, root.cursorIndex)])
 
-          Item {
-            width: parent.width
-            implicitHeight: Math.max(backButton.implicitHeight, title.implicitHeight)
+          Flickable {
+            anchors.fill: parent
+            contentHeight: column.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
 
-            Button {
-              id: backButton
-              visible: root.current !== null
-              iconText: "󰁍"
-              tooltipText: root.t("Volver")
-              foreground: root.barForeground
-              anchors.left: parent.left
-              anchors.verticalCenter: parent.verticalCenter
-              onClicked: root.back()
+            Column {
+              id: column
+              width: parent.width
+              spacing: Style.spacing.sm
+
+            Item {
+              width: parent.width
+              implicitHeight: Math.max(backButton.implicitHeight, title.implicitHeight)
+
+              Button {
+                id: backButton
+                visible: root.current !== null
+                iconText: "󰁍"
+                foreground: root.barForeground
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: root.back()
+              }
+
+              Text {
+                id: title
+                textFormat: Text.PlainText
+                text: root.current ? root.current.title : "Omarchy Tool"
+                color: root.barForeground
+                font.pixelSize: Style.font.title
+                font.bold: true
+                anchors.left: root.current ? backButton.right : parent.left
+                anchors.leftMargin: root.current ? Style.spacing.labelGap : 0
+                anchors.verticalCenter: parent.verticalCenter
+              }
+            }
+
+            PanelSeparator { foreground: root.barForeground }
+
+            // List: one button per module, a header where a group starts.
+            Repeater {
+              model: root.listModules
+
+              Column {
+                required property var modelData
+                required property int index
+                readonly property bool on: root.moduleStatus(modelData.id).enabled === true
+                readonly property bool groupStart: !root.current && (index === 0 || root.listModules[index - 1].group !== modelData.group)
+                width: column.width
+                spacing: Style.spacing.md
+
+                PanelSectionHeader {
+                  visible: parent.groupStart
+                  text: String(modelData.group || "").toUpperCase()
+                  foreground: root.barForeground
+                  topPadding: parent.index === 0 ? Math.ceil(fontSize * 0.15) : Style.spacing.lg
+                }
+
+                ModuleButton {
+                  width: parent.width
+                  title: modelData.title
+                  hint: root.busy && root.activeAction[0] === modelData.id ? root.feedback
+                    : modelData.id === "disk-tiles" ? root.diskTilesMessage() : modelData.hint || ""
+                  checked: parent.on
+                  switchable: modelData.switchable !== false
+                  hasCursor: root.cursorIndex === parent.index
+                  onClicked: root.openModule(modelData)
+                  onToggled: if (!root.busy) root.run([modelData.id, parent.on ? "disable" : "enable"])
+                }
+              }
+            }
+
+            // Page: the open module.
+            Loader {
+              width: parent.width
+              // A Loader keeps the size of the page it last held; hidden, the
+              // Column leaves no gap, so the list shrinks back after a page.
+              visible: active
+              height: active && item ? item.implicitHeight : 0
+              active: root.current !== null && root.current.id !== "extras"
+              source: active ? Qt.resolvedUrl(root.current.source) : ""
+              onLoaded: {
+                var id = root.current.id
+                item.tool = root
+                item.status = Qt.binding(function() { return root.moduleStatus(id) })
+              }
             }
 
             Text {
-              id: title
               textFormat: Text.PlainText
-              text: root.current ? root.current.title : "Omarchy Tool"
+              visible: root.feedback !== ""
+              text: root.feedback
               color: root.barForeground
-              font.family: Style.font.family
-              font.pixelSize: Style.font.title
-              font.bold: true
-              anchors.left: root.current ? backButton.right : parent.left
-              anchors.leftMargin: root.current ? Style.space(6) : 0
-              anchors.verticalCenter: parent.verticalCenter
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.Wrap
+              width: parent.width
             }
 
-          }
-
-          PanelSeparator { foreground: root.barForeground }
-
-          // List: one button per module, a header where a group starts.
-          Repeater {
-            model: root.listModules
-
-            Column {
-              required property var modelData
-              required property int index
-              readonly property bool on: root.moduleStatus(modelData.id).enabled === true
-              readonly property bool groupStart: !root.current && (index === 0 || root.listModules[index - 1].group !== modelData.group)
-              width: column.width
-              spacing: Style.space(6)
-
-              PanelSectionHeader {
-                visible: parent.groupStart
-                text: String(modelData.group || "").toUpperCase()
-                foreground: root.barForeground
-                topPadding: parent.index === 0 ? Math.ceil(fontSize * 0.15) : Style.space(8)
-              }
-
-              ModuleButton {
-                width: parent.width
-                title: modelData.title
-                hint: root.busy && root.activeAction[0] === modelData.id ? root.feedback
-                  : modelData.id === "disk-tiles" ? root.diskTilesMessage() : modelData.hint || ""
-                checked: parent.on
-                switchable: modelData.switchable !== false
-                hasCursor: root.cursorIndex === parent.index
-                onClicked: root.openModule(modelData)
-                onToggled: if (!root.busy) root.run([modelData.id, parent.on ? "disable" : "enable"])
-              }
+            Text {
+              textFormat: Text.PlainText
+              visible: root.error !== ""
+              text: root.error
+              color: Commons.Color.urgent
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.Wrap
+              width: parent.width
             }
-          }
-
-          // Page: the open module.
-          Loader {
-            width: parent.width
-            // A Loader keeps the size of the page it last held; hidden, the
-            // Column leaves no gap, so the list shrinks back after a page.
-            visible: active
-            height: active && item ? item.implicitHeight : 0
-            active: root.current !== null && root.current.id !== "extras"
-            source: active ? Qt.resolvedUrl(root.current.source) : ""
-            onLoaded: {
-              var id = root.current.id
-              item.tool = root
-              item.status = Qt.binding(function() { return root.moduleStatus(id) })
             }
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            visible: root.feedback !== ""
-            text: root.feedback
-            color: root.barForeground
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.Wrap
-            width: parent.width
-          }
-
-          Text {
-            textFormat: Text.PlainText
-            visible: root.error !== ""
-            text: root.error
-            color: Commons.Color.urgent
-            font.family: Style.font.family
-            font.pixelSize: Style.font.bodySmall
-            wrapMode: Text.Wrap
-            width: parent.width
           }
         }
       }
@@ -485,8 +446,10 @@ Panel {
     property bool switchable: true
     property bool hasCursor: false
     readonly property color fg: root.barForeground
-    readonly property bool hot: hasCursor || mouse.containsMouse || toggle.containsMouse
-    readonly property var spec: Border.controlSpec(activeFocus ? "focus" : (hot ? "hover-cursor" : "normal"), fg, Commons.Color.accent)
+    readonly property bool hot: hasCursor || mouse.containsMouse
+    readonly property string themeState: activeFocus ? "focus"
+      : (mouse.pressed ? "pressed" : (hot ? "hover-cursor" : (checked ? "selected" : "normal")))
+    readonly property var spec: Border.controlSpec(themeState)
 
     signal clicked()
     signal toggled()
@@ -496,9 +459,9 @@ Panel {
     Keys.onEnterPressed: entry.clicked()
     Keys.onSpacePressed: if (!root.busy) entry.switchable ? entry.toggled() : entry.clicked()
 
-    implicitHeight: Math.max(48, Math.max(toggle.implicitHeight, labels.implicitHeight) + Style.spacing.huge)
+    implicitHeight: Math.max(Style.spacing.popupRowHeight, Math.max(toggle.implicitHeight, labels.implicitHeight) + 2 * Style.spacing.controlPaddingY)
     radius: Style.cornerRadius
-    color: Style.controlFill(activeFocus, hot, fg, Commons.Color.accent)
+    color: Style.controlFill(themeState)
     borderSpec: spec
 
     Behavior on color { ColorAnimation { duration: 100 } }
@@ -516,15 +479,14 @@ Panel {
       anchors.left: parent.left
       anchors.right: entry.switchable ? toggle.left : chevron.left
       anchors.leftMargin: entry.borderLeft + Style.spacing.rowPaddingX
-      anchors.rightMargin: Style.space(8)
+      anchors.rightMargin: Style.spacing.controlGap
       anchors.verticalCenter: parent.verticalCenter
       spacing: Style.spacing.xs
 
       Text {
         textFormat: Text.PlainText
         text: entry.title
-        color: entry.fg
-        font.family: Style.font.family
+        color: Style.controlText(entry.themeState, entry.fg)
         font.pixelSize: Style.font.subtitle
         font.bold: true
         elide: Text.ElideRight
@@ -535,8 +497,7 @@ Panel {
         textFormat: Text.PlainText
         visible: entry.hint !== ""
         text: entry.hint
-        color: Qt.darker(entry.fg, 1.5)
-        font.family: Style.font.family
+        color: Commons.Color.muted
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
         width: parent.width
@@ -548,8 +509,7 @@ Panel {
       visible: !entry.switchable
       textFormat: Text.PlainText
       text: "›"
-      color: Qt.darker(entry.fg, 1.3)
-      font.family: Style.font.family
+      color: Commons.Color.muted
       font.pixelSize: Style.font.subtitle
       anchors.right: parent.right
       anchors.rightMargin: entry.borderRight + Style.spacing.rowPaddingX

@@ -8,6 +8,11 @@ NETWORK_IP_HELPER="$STATE_DIR/network-ip.sh"
 # Our rows, by id and by the helper they run; no user row matches both.
 NETWORK_IP_ROW_PATTERN='^  "setup\.network\.(ip|dns)[.A-Za-z0-9_-]*": \{.*/network-ip\.sh'
 
+# Only with NetworkManager: the rows and the page drive nmcli.
+network_ip_available() {
+  command -v nmcli >/dev/null 2>&1
+}
+
 network_ip_enabled() {
   [[ $(config_get '.modules["network-ip"].enabled // false') == true ]]
 }

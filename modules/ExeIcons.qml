@@ -18,8 +18,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Archivos (Nautilus) muestra el icono propio de cada programa de Windows en los archivos .exe.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width

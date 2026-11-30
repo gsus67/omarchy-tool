@@ -2,7 +2,7 @@
 
 # Backend tests for omarchy-tool. Runs against a throwaway config, state,
 # applications dir, menu and VM compose, so it never touches the real system.
-# The privileged compose writer runs unprivileged here (OMARCHY_TOOL_PRIV="").
+# All privileged helpers run unprivileged against this scratch tree.
 #
 #   tests/run.sh
 
@@ -12,23 +12,30 @@ export LANG=es
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 tool="$repo/bin/omarchy-tool"
-# Shared folders must live under /home, /mnt, /media or /run/media.
-test_parent=${OMARCHY_TOOL_TEST_PARENT:-$HOME/.cache}
-mkdir -p "$test_parent"
-work=$(mktemp -d "$test_parent/omarchy-tool-test.XXXXXX")
+work=$(mktemp -d "${OMARCHY_TOOL_TEST_PARENT:-/tmp}/omarchy-tool-test.XXXXXX") || exit 1
 trap 'rm -rf -- "$work"' EXIT
-export XDG_RUNTIME_DIR="$work/runtime"
+# shellcheck source=tests/command-guards.sh
+source "$repo/tests/command-guards.sh"
+test_guard_init "$work" || exit 1
+umask 022
+disk_work="$work/mnt"
+export OMARCHY_TOOL_SYSTEM_DIR="$work/system" OMARCHY_TOOL_SHARE_BASES="$disk_work"
+export OMARCHY_TOOL_TRUSTED_UID="$EUID"
+export XDG_RUNTIME_DIR="$work/runtime" DBUS_SESSION_BUS_ADDRESS="unix:path=$work/runtime/bus"
+unset WAYLAND_DISPLAY DISPLAY HYPRLAND_INSTANCE_SIGNATURE
 mkdir -m 700 "$XDG_RUNTIME_DIR"
 
 export OMARCHY_TOOL_CONFIG_DIR="$work/config"
 export OMARCHY_TOOL_STATE_DIR="$work/my state"
 export OMARCHY_TOOL_APPLICATIONS_DIR="$work/applications"
+app_entry="$OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool.desktop"
 export OMARCHY_TOOL_MENU_FILE="$work/omarchy-menu.jsonc"
 export OMARCHY_TOOL_COMPOSE="$work/docker-compose.yml"
-export OMARCHY_TOOL_PRIV=""
+fake_system_priv="$repo/tests/fixtures/fake-system-priv"
+export OMARCHY_TOOL_PRIV="$fake_system_priv" OMARCHY_TOOL_TEST_PRIV_LOG="$work/default-priv.log"
 # Every thumbnailer/package test stays inside this fake home and system bin.
 export HOME="$work/home"
-export XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache"
+export XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state"
 export OMARCHY_TOOL_EXE_BIN_DIR="$work/system-bin"
 export OMARCHY_TOOL_THUMBNAILERS_DIR="$XDG_DATA_HOME/thumbnailers"
 mkdir -p "$HOME" "$OMARCHY_TOOL_EXE_BIN_DIR"
@@ -36,12 +43,26 @@ mkdir -p "$HOME" "$OMARCHY_TOOL_EXE_BIN_DIR"
 export OMARCHY_TOOL_VM_PID=""
 export OMARCHY_TOOL_HYPR_DIR="$work/hypr"
 export OMARCHY_TOOL_PLUGINS_DIR="$work/plugins"
+export OMARCHY_TOOL_PACKAGE_DIR="$work/no-package"
 # Never reach the real desktop: any notification a test triggers is logged
 # here instead of popping up.
 mkdir -p "$work/quiet-bin"
+ln -s -- "$test_guard_dir/reject" "$work/quiet-bin/nmcli" || exit 1
 printf '#!/bin/bash\necho "$*" >>"%s/notify-all.log"\n' "$work" >"$work/quiet-bin/omarchy-notification-send"
 chmod +x "$work/quiet-bin/omarchy-notification-send"
 export PATH="$work/quiet-bin:$PATH"
+cat >"$work/quiet-bin/findmnt" <<'FAKE'
+#!/bin/bash
+if [[ "$*" == '--noheadings --mountpoint '* && ${3%/*} == "$OMARCHY_TOOL_SHARE_BASES" ]]; then
+  [[ -d $3 ]]
+else
+  exec /usr/bin/findmnt "$@"
+fi
+FAKE
+printf '%s\n' '#!/bin/bash' 'exit 77' >"$work/quiet-bin/docker"
+cp -- "$work/quiet-bin/docker" "$work/quiet-bin/docker-compose"
+chmod +x -- "$work/quiet-bin/"{findmnt,docker,docker-compose}
+
 export OMARCHY_TOOL_OMARCHY="$work/fake-omarchy"
 export OMARCHY_TOOL_SHELL_JSON="$work/shell.json"
 # Fake `omarchy plugin list|enable|disable`: the plugin list lives in a JSON
@@ -99,7 +120,7 @@ winroot="$OMARCHY_TOOL_WINDOWS_SHARED/Omarchy Tool"
 winfolder="$winroot/Discos"
 usbfolder="$winroot/Periféricos"
 mkdir -p "$OMARCHY_TOOL_WINDOWS_SHARED"
-mkdir -p "$OMARCHY_TOOL_APPLICATIONS_DIR" "$work/disk-a" "$work/disk b" "$work/disk-c"
+mkdir -p "$OMARCHY_TOOL_APPLICATIONS_DIR" "$disk_work/disk-a" "$disk_work/disk b" "$disk_work/disk-c"
 
 desktop="$OMARCHY_TOOL_APPLICATIONS_DIR/windows-vm.desktop"
 cat >"$desktop" <<'EOF'
@@ -142,28 +163,39 @@ pass() { echo "ok   - $1"; }
 bad() { echo "FAIL - $1"; failures=$((failures + 1)); }
 check() { if eval "$2"; then pass "$1"; else bad "$1"; fi; }
 # Wait up to 5 s for a background command to log a line matching $2 in $1.
-wait_for() { local _; for _ in {1..50}; do grep -q -- "$2" "$1" 2>/dev/null && return; sleep 0.1; done; }
+wait_for() {
+  local _
+  for _ in {1..50}; do
+    grep -q -- "$2" "$1" 2>/dev/null && return 0
+    sleep 0.1
+  done
+  return 1
+}
 wd() { "$tool" status | jq -r ".modules[\"windows-disks\"]$1"; }
+
+# The standalone app uses this same isolated home and shell configuration.
+# shellcheck source=tests/app.sh
+source "$repo/tests/app.sh"
 
 check "status is valid JSON" '[[ $(wd .enabled) == false ]]'
 check "summary says disabled" '[[ $(wd .summary) == Desactivado ]]'
 check "starts with no disks" '[[ $(wd ".disks | length") == 0 ]]'
 
 # Choosing disks while off only saves the choice.
-"$tool" windows-disks add "$work/disk-a" DiskA
-"$tool" windows-disks add "$work/disk b/" "Disk B"
+"$tool" windows-disks add "$disk_work/disk-a" DiskA
+"$tool" windows-disks add "$disk_work/disk b/" "Disk B"
 check "adds two disks" '[[ $(wd ".disks | length") == 2 ]]'
-check "trailing slash is stripped" '[[ $(wd ".disks[1].path") == "$work/disk b" ]]'
+check "trailing slash is stripped" '[[ $(wd ".disks[1].path") == "$disk_work/disk b" ]]'
 check "disks get Data2 and Data3" '[[ $(wd ".disks[0].share") == "\\\\host.lan\\Data2" && $(wd ".disks[1].share") == "\\\\host.lan\\Data3" ]]'
 check "compose untouched while off" 'cmp -s "$compose" "$work/compose-original"'
-check "third disk is refused" '! "$tool" windows-disks add "$work/disk-c" C 2>/dev/null && [[ $(wd ".disks | length") == 2 ]]'
-check "re-adding a saved disk is allowed" '"$tool" windows-disks add "$work/disk-a" DiskA'
-check "re-adding keeps the disk in its place" '"$tool" windows-disks add "$work/disk-a" DiskA && [[ $(wd ".disks[0].path") == "$work/disk-a" ]]'
-check "unsafe name characters are replaced" '"$tool" windows-disks add "$work/disk-a" "a,b" && [[ $(wd ".disks[0].name") == a_b ]]'
-"$tool" windows-disks remove "$work/disk-a"
-"$tool" windows-disks remove "$work/disk b"
-"$tool" windows-disks add "$work/disk-a" DiskA
-"$tool" windows-disks add "$work/disk b" "Disk B"
+check "third disk is refused" '! "$tool" windows-disks add "$disk_work/disk-c" C 2>/dev/null && [[ $(wd ".disks | length") == 2 ]]'
+check "re-adding a saved disk is allowed" '"$tool" windows-disks add "$disk_work/disk-a" DiskA'
+check "re-adding keeps the disk in its place" '"$tool" windows-disks add "$disk_work/disk-a" DiskA && [[ $(wd ".disks[0].path") == "$disk_work/disk-a" ]]'
+check "unsafe name characters are replaced" '"$tool" windows-disks add "$disk_work/disk-a" "a,b" && [[ $(wd ".disks[0].name") == a_b ]]'
+"$tool" windows-disks remove "$disk_work/disk-a"
+"$tool" windows-disks remove "$disk_work/disk b"
+"$tool" windows-disks add "$disk_work/disk-a" DiskA
+"$tool" windows-disks add "$disk_work/disk b" "Disk B"
 
 check "rejects folders outside disk/home roots" '! "$tool" windows-disks add /etc X 2>/dev/null && ! "$tool" windows-disks add /tmp X 2>/dev/null'
 check "rejects sharing /" '! "$tool" windows-disks add / X 2>/dev/null && ! "$tool" windows-disks add // X 2>/dev/null'
@@ -172,8 +204,8 @@ check "rejects missing folder" '! "$tool" windows-disks add "$work/nope" X 2>/de
 
 # On: both folders become /shared2 and /shared3 right after Omarchy's /shared.
 "$tool" windows-disks enable
-check "enable adds /shared2" 'grep -qxF "      - \"$work/disk-a:/shared2\"" "$compose"'
-check "enable adds /shared3" 'grep -qxF "      - \"$work/disk b:/shared3\"" "$compose"'
+check "enable adds /shared2" 'grep -qxF "      - \"$disk_work/disk-a:/shared2\"" "$compose"'
+check "enable adds /shared3" 'grep -qxF "      - \"$disk_work/disk b:/shared3\"" "$compose"'
 check "shares sit right after /shared" '[[ $(grep -A1 ":/shared$" "$compose" | tail -n1) == *":/shared2\"" ]]'
 check "Omarchy mounts kept" 'grep -q ":/storage$" "$compose" && [[ $(grep -c ":/shared$" "$compose") == 1 ]]'
 check "compose mode kept" '[[ $(stat -c %a "$compose") == 640 ]]'
@@ -186,11 +218,11 @@ check "Windows folder has the scripts" '[[ -f $winfolder/omarchy-tool.ps1 && -f 
 printf 'X|\\\\host.lan\\Data2|DiskA\r\nY|\\\\host.lan\\Data3|Disk B\r\n' >"$work/discos-expected"
 check "discos.txt lists letter, share and name" 'cmp -s "$winfolder/discos.txt" "$work/discos-expected"'
 check "Windows scripts keep CRLF" 'file "$winfolder/Activar discos.cmd" | grep -q CRLF'
-check "letter can be changed" '"$tool" windows-disks letter "$work/disk-a" m && [[ $(wd ".disks[0].letter") == M ]] && grep -q "^M|" "$winfolder/discos.txt"'
-check "letter Z is refused" '! "$tool" windows-disks letter "$work/disk-a" Z 2>/dev/null'
-check "a taken letter is refused" '! "$tool" windows-disks letter "$work/disk-a" Y 2>/dev/null'
-check "next skips the taken letter" '"$tool" windows-disks letter "$work/disk-a" X && "$tool" windows-disks letter "$work/disk-a" next && [[ $(wd ".disks[0].letter") == W ]]'
-"$tool" windows-disks letter "$work/disk-a" X
+check "letter can be changed" '"$tool" windows-disks letter "$disk_work/disk-a" m && [[ $(wd ".disks[0].letter") == M ]] && grep -q "^M|" "$winfolder/discos.txt"'
+check "letter Z is refused" '! "$tool" windows-disks letter "$disk_work/disk-a" Z 2>/dev/null'
+check "a taken letter is refused" '! "$tool" windows-disks letter "$disk_work/disk-a" Y 2>/dev/null'
+check "next skips the taken letter" '"$tool" windows-disks letter "$disk_work/disk-a" X && "$tool" windows-disks letter "$disk_work/disk-a" next && [[ $(wd ".disks[0].letter") == W ]]'
+"$tool" windows-disks letter "$disk_work/disk-a" X
 check "status says letters not set yet" '[[ $(wd .lettersSet) == false ]]'
 
 before=$(md5sum <"$compose")
@@ -204,9 +236,9 @@ check "status notices a rewritten compose" '[[ $(wd .applied) == false ]]'
 "$tool" apply
 check "apply re-adds shares after a rewrite" '[[ $(grep -c ":/shared[23]\"$" "$compose") == 2 ]]'
 
-"$tool" windows-disks remove "$work/disk-a"
-check "removing a disk renumbers the rest" 'grep -qxF "      - \"$work/disk b:/shared2\"" "$compose" && ! grep -q ":/shared3" "$compose"'
-"$tool" windows-disks add "$work/disk-a" DiskA
+"$tool" windows-disks remove "$disk_work/disk-a"
+check "removing a disk renumbers the rest" 'grep -qxF "      - \"$disk_work/disk b:/shared2\"" "$compose" && ! grep -q ":/shared3" "$compose"'
+"$tool" windows-disks add "$disk_work/disk-a" DiskA
 
 # Off: compose back to exactly what Omarchy wrote, our record gone.
 touch "$winfolder/.letras-puestas"
@@ -231,11 +263,11 @@ check "failed write changes nothing" 'cmp -s "$compose" "$work/compose-original"
 "$tool" windows-disks disable
 
 # The root writer refuses anything else, even when called directly.
-check "writer refuses three folders" '! bash "$repo/bin/compose-edit.sh" --share "$work/disk-a" --share "$work/disk b" --share "$work/disk-c" 2>/dev/null'
+check "writer refuses three folders" '! bash "$repo/bin/compose-edit.sh" --share "$disk_work/disk-a" --share "$disk_work/disk b" --share "$disk_work/disk-c" 2>/dev/null'
 check "writer refuses dot-dot paths" '! bash "$repo/bin/compose-edit.sh" --share "/home/../etc" 2>/dev/null'
 check "writer refuses quotes" 'mkdir -p "$work/q\"x" && ! bash "$repo/bin/compose-edit.sh" --share "$work/q\"x" 2>/dev/null'
-check "writer refuses symlinked paths" 'ln -s /etc "$work/link" && ! bash "$repo/bin/compose-edit.sh" --share "$work/link/ssl" 2>/dev/null'
-check "add refuses symlinked paths" '! "$tool" windows-disks add "$work/link/ssl" X 2>/dev/null'
+check "writer refuses symlinked paths" 'ln -s "$work" "$disk_work/link" && ! bash "$repo/bin/compose-edit.sh" --share "$disk_work/link" 2>/dev/null'
+check "add refuses symlinked paths" '! "$tool" windows-disks add "$disk_work/link" X 2>/dev/null'
 check "writer left compose alone" 'cmp -s "$compose" "$work/compose-original"'
 
 # v0.0.9-v0.0.18 kept the disk scripts right in Omarchy Tool: they move to Discos.
@@ -257,10 +289,10 @@ check "old RDP launcher entry is restored" 'grep -qx "Exec=uwsm app -- omarchy-w
 check "old RDP launcher is deleted" '[[ ! -e $OMARCHY_TOOL_STATE_DIR/windows-vm-launch && ! -e $OMARCHY_TOOL_STATE_DIR/windows-vm.exec ]]'
 check "desktop lines kept" 'grep -qx "Icon=windows" "$desktop" && grep -qx "Name=Windows" "$desktop"'
 
-# apply: menu row and uninstaller copy.
+# apply: application entry and uninstaller copy, without the old menu row.
+rm -f -- "$app_entry"
 "$tool" apply
-check "apply adds one menu row" '[[ $(grep -c "^  \"omarchy-tool\": {" "$OMARCHY_TOOL_MENU_FILE") == 1 ]]'
-check "menu row sits before the closing brace" '[[ $(tail -n1 "$OMARCHY_TOOL_MENU_FILE") == "}" ]] && grep -q "\"personal\"" "$OMARCHY_TOOL_MENU_FILE"'
+check "apply repairs the application entry" '[[ -f $app_entry ]]'
 check "apply installs the uninstaller" '[[ -x $OMARCHY_TOOL_STATE_DIR/uninstall.sh ]]'
 
 # Uninstall with disks shared: compose, menu, state and config all go.
@@ -279,11 +311,15 @@ check "uninstall removes state and config" '[[ ! -e $OMARCHY_TOOL_STATE_DIR && !
 check "uninstall removes the Windows folder" '[[ ! -e $winfolder ]]'
 check "uninstall removes the shortcut" '[[ ! -e $OMARCHY_TOOL_HYPR_DIR/omarchy-tool.lua ]] && cmp -s "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua" "$work/hyprland-original"'
 check "uninstall leaves the menu as it was" 'cmp -s "$OMARCHY_TOOL_MENU_FILE" "$work/menu-original"'
+check "uninstall removes the app entry and every old widget placement" \
+  '[[ ! -e $app_entry && $(jq "[.bar.layout[][]? | select(.id == \"io.github.gsus67.omarchy-tool\")] | length" "$OMARCHY_TOOL_SHELL_JSON") == 0 && $(jq "[.plugins[]? | select(.id == \"io.github.gsus67.omarchy-tool\")] | length" "$OMARCHY_TOOL_SHELL_JSON") == 0 ]]'
+check "uninstall preserves the shell configuration link and permissions without temporaries" \
+  '[[ -L $OMARCHY_TOOL_SHELL_JSON && $(stat -c %a "$shell_target") == 640 ]] && ! compgen -G "$OMARCHY_TOOL_SHELL_JSON.*" >/dev/null'
 
 # No VM installed: nothing to do, nothing written.
 mv "$compose" "$work/compose-away"
 check "status reports no VM" '[[ $(wd .vmInstalled) == false && $(wd .summary) == "Windows no está instalado" ]]'
-check "apply without VM succeeds" '"$tool" windows-disks enable'
+check "without VM, enable is refused and apply succeeds" '! "$tool" windows-disks enable 2>/dev/null && "$tool" apply'
 mv "$work/compose-away" "$compose"
 rm -rf "$OMARCHY_TOOL_CONFIG_DIR" "$OMARCHY_TOOL_STATE_DIR"
 
@@ -312,7 +348,7 @@ before=$(md5sum <"$compose")
 check "device switches never touch the compose" '[[ $(md5sum <"$compose") == "$before" ]]'
 
 # Disks and USB live side by side; one change never drops the other.
-"$tool" windows-disks add "$work/disk-a" DiskA
+"$tool" windows-disks add "$disk_work/disk-a" DiskA
 "$tool" windows-disks enable
 check "disks and usb together" 'grep -q ":/shared2\"$" "$compose" && grep -q "/dev/bus/usb:/dev/bus/usb # omarchy-tool" "$compose"'
 check "both modules report applied" '[[ $(wu .applied) == true && $(wd .applied) == true ]]'
@@ -327,13 +363,13 @@ check "editor still writes boot devices with ids" 'bash "$repo/bin/compose-edit.
 export OMARCHY_TOOL_VM_STARTED=$(( $(stat -c %Y "$compose") + 5 ))
 check "no VM running: sync-live does nothing" 'OMARCHY_TOOL_VM_PID= OMARCHY_TOOL_PRIV=false "$tool" usb-windows sync-live'
 check "VM running and prepared" '[[ $(OMARCHY_TOOL_VM_PID=4242 wu .vmRunning) == true && $(OMARCHY_TOOL_VM_PID=4242 wu .liveReady) == true ]]'
-check "Windows opening: switched-on devices go over" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo PATH="$fake_bin2:$PATH" "$tool" usb-windows sync-live) == *"usb-live.sh attach 093a:822a" ]]'
+check "Windows opening: switched-on devices go over" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo PATH="$fake_bin2:$PATH" "$tool" usb-windows sync-live) == *"root.sh usb-live attach 093a:822a" ]]'
 check "and say how to get them back" 'grep -q "SUPER + ALT + U" "$work/notify2.log"'
 check "status: in Windows" '[[ $(OMARCHY_TOOL_VM_PID=4242 wui 093a:822a) == true && $(OMARCHY_TOOL_VM_PID=4242 wu .summary) == "1 en Windows" ]]'
 check "sync-live again: nothing to do" '[[ -z $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo "$tool" usb-windows sync-live) ]]'
 check "unplugged devices are not attached" '[[ $(OMARCHY_TOOL_VM_PID=4242 "$tool" usb-windows add aaaa:0009 && echo ok) == ok ]] && [[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo "$tool" usb-windows sync-live) != *aaaa* ]] && "$tool" usb-windows remove aaaa:0009'
-check "switch off while open: back to Linux at once" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo "$tool" usb-windows remove 093a:822a) == *"usb-live.sh detach 093a:822a" ]] && [[ $(OMARCHY_TOOL_VM_PID=4242 wui 093a:822a) == false ]]'
-check "switch on while open: to Windows at once" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo "$tool" usb-windows add 093a:822a) == *"usb-live.sh attach 093a:822a" ]]'
+check "switch off while open: back to Linux at once" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo "$tool" usb-windows remove 093a:822a) == *"root.sh usb-live detach 093a:822a" ]] && [[ $(OMARCHY_TOOL_VM_PID=4242 wui 093a:822a) == false ]]'
+check "switch on while open: to Windows at once" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo "$tool" usb-windows add 093a:822a) == *"root.sh usb-live attach 093a:822a" ]]'
 check "a cancelled password is reported and remembered as not moved" '"$tool" usb-windows remove 093a:822a >/dev/null 2>&1; OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=false "$tool" usb-windows remove 093a:822a 2>/dev/null; [[ $(OMARCHY_TOOL_VM_PID=4242 wui 093a:822a) == true ]]'
 OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=true "$tool" usb-windows add 093a:822a
 check "a new VM run starts with devices in Linux" '[[ $(OMARCHY_TOOL_VM_PID=5151 wui 093a:822a) == false ]]'
@@ -345,7 +381,7 @@ keys="$OMARCHY_TOOL_HYPR_DIR/omarchy-tool.lua"
 check "the shortcut exists while the feature is on" 'grep -q "^o.bind(\"SUPER + ALT + U\", \"Devolver periféricos a Linux\", .*usb-windows move linux --all\", { dont_inhibit = true })$" "$keys"'
 check "hyprland.lua loads it once" '"$tool" apply && [[ $(grep -c "omarchy-tool.lua" "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua") == 1 ]]'
 OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=true "$tool" usb-windows add 1b1c:2b0d
-check "--all gives every device back in one call" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo PATH="$fake_bin2:$PATH" "$tool" usb-windows move linux --all) == *"usb-live.sh detach 093a:822a 1b1c:2b0d" ]] && grep -q "Periféricos devueltos a Linux" "$work/notify2.log"'
+check "--all gives every device back in one call" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo PATH="$fake_bin2:$PATH" "$tool" usb-windows move linux --all) == *"root.sh usb-live detach 093a:822a 1b1c:2b0d" ]] && grep -q "Periféricos devueltos a Linux" "$work/notify2.log"'
 check "--all switches those devices off" '[[ $(wu ".devices | length") == 0 && $(OMARCHY_TOOL_VM_PID=4242 wu ".inWindows | length") == 0 ]]'
 check "--all with nothing in Windows just says so" 'OMARCHY_TOOL_VM_PID=4242 PATH="$fake_bin2:$PATH" "$tool" usb-windows move linux --all && grep -q "Nada que devolver" "$work/notify2.log"'
 check "Windows gets the return file" '[[ -f "$usbfolder/Devolver periféricos a Linux.cmd" ]] && file "$usbfolder/Devolver periféricos a Linux.cmd" | grep -q CRLF'
@@ -428,7 +464,10 @@ export OMARCHY_TOOL_TEST_PACMAN_LOG="$work/pacman.log"
 cat >"$work/quiet-bin/pacman" <<'FAKE'
 #!/bin/bash
 case "$*" in
-  '-Q icoutils') [[ -e $OMARCHY_TOOL_TEST_ICOUTILS ]] ;;
+  '-Q icoutils')
+    if [[ -e $OMARCHY_TOOL_TEST_ICOUTILS ]]; then exit 0; fi
+    printf "error: package 'icoutils' was not found\n" >&2
+    exit 1 ;;
   '-S --needed --noconfirm icoutils')
     [[ ${OMARCHY_TOOL_TEST_PACMAN_FAIL:-} != install ]] || exit 1
     echo "$*" >>"$OMARCHY_TOOL_TEST_PACMAN_LOG"
@@ -440,13 +479,7 @@ case "$*" in
   *) exit 1 ;;
 esac
 FAKE
-cat >"$work/priv" <<'FAKE'
-#!/bin/bash
-printf '%s\n' "$*" >>"$OMARCHY_TOOL_TEST_PRIV_LOG"
-exec "$@"
-FAKE
-chmod +x "$work/quiet-bin/pacman" "$work/priv"
-export OMARCHY_TOOL_TEST_PRIV_LOG="$work/exe-priv.log"
+chmod +x "$work/quiet-bin/pacman"
 check "exe-icons is registered and starts off, applied" '"$tool" modules | grep -x exe-icons >/dev/null && [[ $(ei .enabled) == false && $(ei .applied) == true && $(ei .summary) == Desactivado ]]'
 check "exe-icons cancelled install is reported and changes nothing" '! OMARCHY_TOOL_PRIV=false "$tool" exe-icons enable 2>/dev/null && [[ ! -e $exe && ! -e $entry && ! -e $OMARCHY_TOOL_TEST_ICOUTILS && $(ei .applied) == false ]]'
 check "exe-icons package failure leaves no ownership claim or registration" '! OMARCHY_TOOL_TEST_PACMAN_FAIL=install "$tool" exe-icons enable 2>/dev/null && [[ ! -e $exe && ! -e $entry && ! -e $OMARCHY_TOOL_STATE_DIR/exe-icons.icoutils-installed ]]'
@@ -483,7 +516,7 @@ png(root / 'fail/other-factory/keep.png', b'file:///app.dll')
 (fail / 'truncated.png').write_bytes(b'\x89PNG\r\n\x1a\n\0\0')
 (fail / 'link.png').symlink_to(root / 'normal/keep.png')
 PY
-export OMARCHY_TOOL_PRIV="$work/priv"
+export OMARCHY_TOOL_TEST_PRIV_LOG="$work/exe-priv.log"
 "$tool" apply
 check "exe-icons installs the exact executable with mode 0755" 'cmp -s "$repo/bin/exe-thumbnailer" "$exe" && [[ $(stat -c %a "$exe") == 755 && $(stat -c %u "$exe") == "$EUID" ]]'
 check "exe-icons uses one privileged install, including the missing package" '[[ $(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG") == 1 ]] && grep -qx -- "-S --needed --noconfirm icoutils" "$OMARCHY_TOOL_TEST_PACMAN_LOG" && [[ -f $OMARCHY_TOOL_STATE_DIR/exe-icons.icoutils-installed ]]'
@@ -589,7 +622,7 @@ priv_before=$(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG")
 bash "$OMARCHY_TOOL_STATE_DIR/uninstall.sh" "$work/missing-plugin"
 check "exe-icons copied uninstaller removes system, user, package and module state" '[[ $(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG") == $((priv_before + 1)) && ! -e $exe && ! -e $entry && ! -e $OMARCHY_TOOL_TEST_ICOUTILS && ! -e $OMARCHY_TOOL_STATE_DIR && ! -e $OMARCHY_TOOL_CONFIG_DIR ]]'
 check "exe-icons uninstall is idempotent without privilege" 'OMARCHY_TOOL_PRIV=false bash "$repo/bin/uninstall.sh" "$work/missing-plugin"'
-export OMARCHY_TOOL_PRIV=""
+export OMARCHY_TOOL_TEST_PRIV_LOG="$work/default-priv.log"
 
 # Extras' Proton module uses the same throwaway session and check helpers.
 # shellcheck source=tests/exe-proton.sh
@@ -603,25 +636,36 @@ source "$repo/tests/cleanup.sh"
 
 # self-update from an install under Omarchy's plugin folder: a newer commit
 # on the remote gets pulled through Omarchy's updater; an up-to-date one
-# doesn't call it.
+# doesn't call it. Use a complete remote so a shallow PR checkout cannot
+# introduce a second shallow boundary when the remote advances to a merge.
 check "self-update skips a dev checkout" '"$tool" self-update'
 fake_bin="$work/bin"
 mkdir -p "$fake_bin"
 xdg="$work/xdg"
-git clone -q --bare "$repo" "$work/origin.git"
-git clone -q "$work/origin.git" "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool"
-git clone -q "$work/origin.git" "$work/upstream"
+upstream="$work/update-source"
+git init -q --template= --initial-branch=main "$upstream" &&
+  git -C "$upstream" config user.name 'Omarchy Tool tests' &&
+  git -C "$upstream" config user.email 'tests@example.invalid' &&
+  git -C "$upstream" config commit.gpgSign false &&
+  cp -a -- "$repo"/{bin,i18n} "$upstream/" &&
+  jq '.version = "1.2.3"' "$repo/manifest.json" >"$upstream/manifest.json" &&
+  git -C "$upstream" add . &&
+  git -C "$upstream" commit -qm 'Installed version' &&
+  git clone -q "$upstream" "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" || exit 1
 printf '#!/bin/bash\necho called >>"%s/updater.log"\ngit -C "%s" merge -q --ff-only "@{upstream}"\n' "$work" "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" >"$fake_bin/omarchy-plugin-update"
 printf '#!/bin/bash\necho "$@" >>"%s/notify.log"\n' "$work" >"$fake_bin/omarchy-notification-send"
 chmod +x "$fake_bin/omarchy-plugin-update" "$fake_bin/omarchy-notification-send"
 installed="$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/omarchy-tool"
 XDG_CONFIG_HOME="$xdg" XDG_RUNTIME_DIR="$work" PATH="$fake_bin:$PATH" "$installed" self-update
 check "self-update does nothing when up to date" '[[ ! -e $work/updater.log ]]'
-git -C "$work/upstream" -c user.name=t -c user.email=t@t commit -q --allow-empty -m "newer"
-git -C "$work/upstream" push -q origin HEAD
+jq '.version = "1.2.4"' "$repo/manifest.json" >"$upstream/manifest.json" &&
+  git -C "$upstream" commit -qam 'New version' || exit 1
+# check reads this variable when it evaluates the assertion below.
+# shellcheck disable=SC2034
+newer=$(git -C "$upstream" rev-parse HEAD) || exit 1
 XDG_CONFIG_HOME="$xdg" XDG_RUNTIME_DIR="$work" PATH="$fake_bin:$PATH" "$installed" self-update
-check "self-update pulls a newer version" '[[ $(git -C "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" log -1 --format=%s) == newer ]]'
-check "self-update notifies" 'grep -q "Omarchy Tool actualizado" "$work/notify.log"'
+check "self-update pulls a newer version" '[[ $(git -C "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" rev-parse HEAD) == "$newer" ]]'
+check "self-update notifies" 'grep -q "Omarchy Tool actualizado.*1\.2\.4" "$work/notify.log"'
 
 # plugins: lists installed third-party plugins except Omarchy Tool, and turns
 # them on/off through `omarchy plugin`, keeping a widget's place in the bar.
@@ -642,6 +686,25 @@ check "plugins: on without a saved place uses the default" '[[ $(tail -n1 "$work
 check "unknown module fails" '! "$tool" nope status 2>/dev/null'
 check "unknown action fails" '! "$tool" windows-disks nope 2>/dev/null'
 
+check "protected system helpers" 'bash "$repo/tests/system-helpers.sh"'
+check "stable Windows shares" 'bash "$repo/tests/windows-shares.sh"'
+
+# Plain Arch with Hyprland, without Omarchy.
+# shellcheck source=tests/platform.sh
+source "$repo/tests/platform.sh"
+
+# The system package: its staged tree and its packaging files.
+# shellcheck source=tests/package.sh
+source "$repo/tests/package.sh"
+
+# The Omarchy plugin folder: what Omarchy's own checks expect of it.
+# shellcheck source=tests/plugin.sh
+source "$repo/tests/plugin.sh"
+
+# shellcheck source=tests/session.sh
+source "$repo/tests/session.sh"
+
+check "no test reached a system command without a fixture" 'test_guard_verify'
 echo
 if ((failures)); then
   echo "$failures test(s) failed"

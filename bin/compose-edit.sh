@@ -5,7 +5,8 @@
 #
 #   compose-edit.sh [--share FOLDER]... [--usb VVVV:PPPP]... [--usb-bus live]
 #
-#   --share  up to 2 folders; the first becomes \\host.lan\Data2 and the second
+#   --share  up to 2 mounted disks or whole home directories. The first
+#            becomes \\host.lan\Data2 and the second
 #            \\host.lan\Data3 in Windows (dockurr/windows serves /shared2 and
 #            /shared3 next to Omarchy's /shared).
 #   --usb    up to 4 USB devices handed to Windows while the VM runs: a
@@ -23,11 +24,20 @@
 # ending in "# omarchy-tool". Everything else is copied as is.
 
 set -euo pipefail
+if ((EUID == 0)); then
+  [[ ${BASH_SOURCE[0]} == /usr/local/lib/omarchy-tool/compose-edit.sh ]] || exit 1
+  export PATH=/usr/bin:/usr/sbin
+  unset CDPATH
+fi
 helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-if [[ -f $helper_dir/i18n.sh ]]; then
-  source "$helper_dir/i18n.sh"
-else
-  tool_text() { printf '%s' "$1"; }
+# shellcheck source=bin/localize.sh
+source "$helper_dir/localize.sh"
+# shellcheck source=bin/system-trust.sh
+source "$helper_dir/system-trust.sh"
+# shellcheck source=bin/share-paths.sh
+source "$helper_dir/share-paths.sh"
+if ((EUID == 0)); then
+  export LC_ALL=C.UTF-8
 fi
 
 fail() {
@@ -35,11 +45,19 @@ fail() {
   exit 1
 }
 
+# Omarchy's path, kept as is: only reached with the VM installed, since the
+# modules that call this are unavailable without that compose.
 compose=/var/lib/omarchy/windows/docker-compose.yml
 # Tests run this unprivileged against a scratch compose.
 if ((EUID != 0)) && [[ -n ${OMARCHY_TOOL_COMPOSE:-} ]]; then
   compose=$OMARCHY_TOOL_COMPOSE
 fi
+
+share_row='^[[:space:]]*-[[:space:]]*"?[^[:space:]].*:/shared[23]"?[[:space:]]*$'
+usb_row='# omarchy-tool[[:space:]]*$'
+usb_args_row='^[[:space:]]*ARGUMENTS:[[:space:]]*".*"[[:space:]]*$'
+usb_device=' -device usb-host,(id=omt[0-9a-f]+,)?vendorid=0x[0-9a-f]{4},productid=0x[0-9a-f]{4}'
+option_count=$#
 
 shares=()
 usbs=()
@@ -49,13 +67,8 @@ while (($#)); do
     --share)
       (($# >= 2)) || fail "--share needs a folder"
       folder=$2
-      # Only disk and home locations; nothing YAML or the bind syntax would
-      # reinterpret (quotes, backslashes, colons, commas, comments, newlines).
-      [[ $folder =~ ^/(mnt|media|run/media|home)/[^\"\\:,#$'\n']+$ ]] || fail "$(tool_text 'refusing folder: %1' "$folder")"
-      [[ $folder != */.. && $folder != */../* && $folder != */. && $folder != */./* ]] || fail "$(tool_text 'refusing folder: %1' "$folder")"
-      [[ -d $folder && ! -L $folder ]] || fail "$(tool_text 'not a folder: %1' "$folder")"
-      # No symlink anywhere on the way: /home/x/link could lead to /etc.
-      [[ $(realpath -e -- "$folder") == "$folder" ]] || fail "$(tool_text 'refusing a path through a symlink: %1' "$folder")"
+      reason=$(share_path_reason "$folder")
+      [[ -z $reason ]] || fail "$(share_path_message "$reason" "$folder")"
       shares+=("$folder")
       shift 2
       ;;
@@ -77,7 +90,21 @@ done
 ((${#shares[@]} <= 2)) || fail "at most two folders"
 ((${#usbs[@]} <= 4)) || fail "at most four USB devices"
 
+if ((EUID == 0)); then
+  [[ -e $compose || -L $compose ]] || exit 0
+  system_trusted_tree "${compose%/*}" || fail 'Unsafe Windows Compose permissions.'
+  [[ -f $compose && ! -L $compose ]] || fail 'Unsafe Windows Compose permissions.'
+fi
 [[ -f $compose && ! -L $compose ]] || exit 0
+if ((option_count == 0)); then
+  # Keep the parent validation above so the file cannot be swapped during
+  # the read. A foreign layout requires no write or file-permission check.
+  owned=$(awk -v share="$share_row" -v usb="$usb_row" -v args="$usb_args_row" -v device="$usb_device" '
+    $0 ~ share || $0 ~ usb || ($0 ~ args && $0 ~ device) { print "owned"; exit }
+  ' "$compose") || exit 1
+  [[ -n $owned ]] || exit 0
+fi
+if ((EUID == 0)) && ! system_trusted "$compose"; then fail 'Unsafe Windows Compose permissions.'; fi
 [[ $(grep -c '^[[:space:]]*-[[:space:]]*[^[:space:]].*:/shared$' "$compose") == 1 ]] ||
   fail "unexpected compose layout (/shared)"
 ((${#usbs[@]})) && usb_bus=true
@@ -106,12 +133,13 @@ for id in "${usbs[@]+"${usbs[@]}"}"; do
   usb_args+=" -device usb-host,id=omt${id%:*}${id#*:},vendorid=0x${id%:*},productid=0x${id#*:}"
 done
 
-tmp=$(mktemp "$compose.XXXXXX")
-trap 'rm -f -- "$tmp"' EXIT
-awk -v shares="$share_rows" -v usb_args="$usb_args" -v usb_bus="$usb_bus" '
+scratch=$(mktemp -d -- "${compose%/*}/.omarchy-tool.XXXXXX")
+trap 'rm -rf -- "$scratch"' EXIT
+tmp="$scratch/compose.yml"
+awk -v shares="$share_rows" -v usb_args="$usb_args" -v usb_bus="$usb_bus" \
+  -v share="$share_row" -v usb="$usb_row" -v args="$usb_args_row" -v device="$usb_device" '
   # Ours from an earlier run: dropped, then written again below if wanted.
-  /^[[:space:]]*-[[:space:]]*"?[^[:space:]].*:\/shared[23]"?[[:space:]]*$/ { next }
-  /# omarchy-tool[[:space:]]*$/ { next }
+  $0 ~ share || $0 ~ usb { next }
   /^    volumes:[[:space:]]*$/ && usb_bus == "true" {
     print "    device_cgroup_rules: # omarchy-tool"
     print "      - \"c 189:* rwm\" # omarchy-tool"
@@ -119,8 +147,8 @@ awk -v shares="$share_rows" -v usb_args="$usb_args" -v usb_bus="$usb_bus" '
     print "      - /dev/bus/usb:/dev/bus/usb # omarchy-tool"
     next
   }
-  /^[[:space:]]*ARGUMENTS:[[:space:]]*".*"[[:space:]]*$/ {
-    gsub(/ -device usb-host,(id=omt[0-9a-f]+,)?vendorid=0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f],productid=0x[0-9a-f][0-9a-f][0-9a-f][0-9a-f]/, "")
+  $0 ~ args {
+    gsub(device, "")
     if (usb_args != "") sub(/"[[:space:]]*$/, usb_args "\"")
     print
     next
@@ -129,9 +157,9 @@ awk -v shares="$share_rows" -v usb_args="$usb_args" -v usb_bus="$usb_bus" '
   /^[[:space:]]*-[[:space:]]*[^[:space:]].*:\/shared$/ && shares != "" { print shares }
 ' "$compose" >"$tmp"
 
+cmp -s -- "$tmp" "$compose" && exit 0
 chmod --reference="$compose" -- "$tmp"
 if ((EUID == 0)); then
   chown --reference="$compose" -- "$tmp"
 fi
-mv -f -- "$tmp" "$compose"
-trap - EXIT
+mv -fT -- "$tmp" "$compose"

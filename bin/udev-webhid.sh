@@ -11,12 +11,14 @@
 # Access already granted to a device that is no longer listed is revoked.
 
 set -euo pipefail
-helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
-if [[ -f $helper_dir/i18n.sh ]]; then
-  source "$helper_dir/i18n.sh"
-else
-  tool_text() { printf '%s' "$1"; }
+if ((EUID == 0)); then
+  [[ ${BASH_SOURCE[0]} == /usr/local/lib/omarchy-tool/udev-webhid.sh ]] || exit 1
+  export PATH=/usr/bin:/usr/sbin
+  unset CDPATH
 fi
+helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=bin/localize.sh
+source "$helper_dir/localize.sh"
 
 fail() {
   printf 'udev-webhid: %s\n' "$(tool_text "$*")" >&2
@@ -39,14 +41,24 @@ for id in "$@"; do
   ids+=("$id")
 done
 
+if ((EUID == 0)); then
+  # shellcheck source=bin/system-trust.sh
+  source "$helper_dir/system-trust.sh"
+  system_trusted_tree "${rules%/*}" || exit 1
+  if [[ -e $rules || -L $rules ]]; then
+    [[ -f $rules ]] && system_trusted "$rules" || exit 1
+  fi
+fi
+
 old=()
 if [[ -f $rules ]]; then
   mapfile -t old < <(sed -n 's/.*ATTRS{idVendor}=="\([0-9a-f]\{4\}\)", ATTRS{idProduct}=="\([0-9a-f]\{4\}\)".*/\1:\2/p' "$rules")
 fi
 
 if ((${#ids[@]})); then
-  tmp=$(mktemp "$rules.XXXXXX")
-  trap 'rm -f -- "$tmp"' EXIT
+  scratch=$(mktemp -d -- "${rules%/*}/.omarchy-tool.XXXXXX")
+  trap 'rm -rf -- "$scratch"' EXIT
+  tmp="$scratch/webhid.rules"
   {
     echo "# Written by omarchy-tool (web-devices). Lets the browser of the logged-in"
     echo "# user configure these devices. Remove with: omarchy-tool web-devices disable"
@@ -55,8 +67,7 @@ if ((${#ids[@]})); then
     done
   } >"$tmp"
   chmod 0644 -- "$tmp"
-  mv -f -- "$tmp" "$rules"
-  trap - EXIT
+  mv -fT -- "$tmp" "$rules"
 else
   rm -f -- "$rules"
 fi

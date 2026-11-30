@@ -1,0 +1,34 @@
+# shellcheck shell=bash
+# pacman runs as root, outside the owning user's graphical session.
+
+_omarchy_tool_tips() {
+  cat <<'EOF'
+==> omarchy-tool: open it from the app launcher or with `omarchy-tool-app`.
+==> Outside Omarchy, password prompts need a polkit agent:
+      pacman -S hyprpolkitagent   (and start it with Hyprland)
+==> A keyboard shortcut for the window (hyprland.conf):
+      bind = SUPER ALT, T, exec, omarchy-tool-app toggle
+==> Start the session service now:
+      systemctl --user start omarchy-tool-session.service
+==> Before removing the package, run `omarchy-tool uninstall` as your user.
+EOF
+}
+
+post_install() {
+  _omarchy_tool_tips
+}
+
+post_upgrade() {
+  _omarchy_tool_tips
+}
+
+post_remove() {
+  # Shared helpers may still be in use by a plugin in a custom XDG directory
+  # or a checkout in any location. Root cannot establish their ownership by
+  # scanning homes. Leave cleanup to the owning user's uninstaller.
+  cat <<'EOF'
+==> omarchy-tool: if this was your last installation, use your session
+    environment to remove its settings and shared system helpers:
+      bash "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-tool/uninstall.sh"
+EOF
+}

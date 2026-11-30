@@ -14,7 +14,6 @@ export OMARCHY_TOOL_TEST_NOTIFY_LOG="$work/proton-notify.log"
 export OMARCHY_TOOL_TEST_MIME_LOG="$work/mime.log"
 export OMARCHY_TOOL_TEST_UNIT="$work/preparation-unit"
 export OMARCHY_TOOL_TEST_PRIV_LOG="$work/proton-priv.log"
-export OMARCHY_TOOL_PRIV="$work/priv"
 mkdir -p "$XDG_CONFIG_HOME"
 # pacman-conf uses the parsed enabled repository list (including Include files).
 cat >"$work/quiet-bin/pacman-conf" <<'FAKE'
@@ -27,7 +26,10 @@ cp "$work/quiet-bin/pacman" "$work/icons-pacman"
 cat >"$work/quiet-bin/pacman" <<'FAKE'
 #!/bin/bash
 case "$*" in
-  '-Q umu-launcher') [[ -f $OMARCHY_TOOL_TEST_UMU ]] ;;
+  '-Q umu-launcher')
+    if [[ -f $OMARCHY_TOOL_TEST_UMU ]]; then exit 0; fi
+    printf "error: package 'umu-launcher' was not found\n" >&2
+    exit 1 ;;
   '-S --needed --noconfirm umu-launcher')
     [[ ${OMARCHY_TOOL_TEST_PACMAN_FAIL:-} != install ]] || exit 1
     echo "$*" >>"$OMARCHY_TOOL_TEST_PACMAN_LOG"
@@ -201,7 +203,14 @@ check "exe-proton apply retries removal and keeps prefix after failed preparatio
 "$tool" exe-proton enable
 # The copy must work after the repository disappears: no TOOL_DIR dependency.
 check "exe-proton copied uninstall cancellation retains ownership" '! OMARCHY_TOOL_PRIV=false bash "$OMARCHY_TOOL_STATE_DIR/uninstall.sh" "$work/missing-plugin" && [[ -d $proton_state && -f $proton_state/umu-installed ]]'
+priv_before=$(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG")
 bash "$OMARCHY_TOOL_STATE_DIR/uninstall.sh" "$work/missing-plugin"
+if [[ $(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG") == "$((priv_before + 1))" &&
+      $(tail -n1 "$OMARCHY_TOOL_TEST_PRIV_LOG") == "/usr/bin/bash $OMARCHY_TOOL_SYSTEM_DIR/root.sh uninstall --owned-umu" ]]; then
+  pass "exe-proton uninstall uses one protected request"
+else
+  bad "exe-proton uninstall uses one protected request"
+fi
 check "exe-proton copied uninstaller restores MIME and removes state but never saves" '[[ ! -d $OMARCHY_TOOL_STATE_DIR && ! -e $proton_entry && ! -e $OMARCHY_TOOL_TEST_UMU && -f $HOME/.local/share/umu/default/drive_c/saves && $(xdg-mime query default application/x-ms-dos-executable) == old-exe.desktop && -z $(xdg-mime query default application/x-msi) ]]'
 check "exe-proton uninstall is idempotent without privilege" 'OMARCHY_TOOL_PRIV=false bash "$repo/bin/uninstall.sh" "$work/missing-plugin"'
 
@@ -221,7 +230,7 @@ printf 'nueva' >"$saves_user/Saved Games/Mi Juego/slot.sav"
 : >"$work/notify-all.log"
 check "load restores the copy and says a previous copy was kept" '"$tool" exe-proton saves-load "$saves_name" && [[ $(<"$saves_user/Saved Games/Mi Juego/slot.sav") == partida ]] && [[ -n $(find "$saves_dir" -name "antes-de-cargar-*") ]] && grep -qF "Partidas y datos cargados. Se conservó una copia previa." "$work/notify-all.log"'
 check "bad copy name fails with a reason and changes nothing" '! "$tool" exe-proton saves-load "../x" 2>"$work/saves-error" && grep -qF "nombre de copia no válido" "$work/saves-error"'
-check "status keeps its lightweight Proton shape" '"$tool" status | jq -e ".modules[\"exe-proton\"] | keys == [\"applied\",\"enabled\",\"summary\"]" >/dev/null'
+check "status keeps its lightweight Proton shape" '"$tool" status | jq -e ".modules[\"exe-proton\"] | keys == [\"applied\",\"available\",\"enabled\",\"summary\"]" >/dev/null'
 check "explicit WINEPREFIX selects another prefix" 'mkdir -p "$work/other-prefix/drive_c/users/steamuser/Documents/Otro" && printf x >"$work/other-prefix/drive_c/users/steamuser/Documents/Otro/a" && [[ $(WINEPREFIX="$work/other-prefix" "$tool" exe-proton saves-list | jq -r ".groups[0].name") == Otro ]]'
 
 # While a change holds the lock: reads go on, changes wait.
@@ -290,4 +299,4 @@ check "disabling keeps every copy" '[[ $(find "$saves_dir" -type f -exec md5sum 
 bash "$OMARCHY_TOOL_STATE_DIR/uninstall.sh" "$work/missing-plugin"
 check "uninstalling keeps every copy" '[[ $(find "$saves_dir" -type f -exec md5sum {} + | sort) == "$saves_sum" ]]'
 cp "$work/icons-pacman" "$work/quiet-bin/pacman"
-export OMARCHY_TOOL_PRIV=""
+export OMARCHY_TOOL_TEST_PRIV_LOG="$work/default-priv.log"

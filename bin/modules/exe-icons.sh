@@ -27,16 +27,26 @@ exe_icons_adoptable() {
 }
 
 exe_icons_apply() {
-  local adopt=false
+  local adopt=false missing=false status=0
+  local marker="$STATE_DIR/exe-icons.icoutils-installed" legacy_entry="$EXE_ICONS_THUMBNAILERS/exe.thumbnailer"
+  local -a flags=()
   if exe_icons_enabled; then
     mkdir -p -- "$STATE_DIR"
-    install_helper_i18n
-    install -m 0644 -- "$TOOL_DIR/bin/exe-icons.sh" "$STATE_DIR/exe-icons.sh"
-    install -m 0644 -- "$TOOL_DIR/bin/exe-thumbnailer" "$STATE_DIR/exe-thumbnailer"
-    exe_icons_adoptable && adopt=true
+    if exe_icons_adoptable; then
+      adopt=true
+      flags=(--adopt)
+    fi
     if ! exe_icons_installed || [[ $adopt == true ]]; then
-      privileged /usr/bin/bash "$STATE_DIR/exe-icons.sh" install "$EXE_ICONS_THUMBNAILERS/exe.thumbnailer" ||
-        fail 'no se pudieron instalar los iconos de .exe'
+      pacman -Q icoutils >/dev/null 2>&1 || missing=true
+      system_run exe-icons install "${flags[@]}" || status=$?
+      if [[ $missing == true ]] && pacman -Q icoutils >/dev/null 2>&1; then
+        system_mark_package "$marker" || fail 'no se pudieron instalar los iconos de .exe'
+      fi
+      ((status == 0)) || fail 'no se pudieron instalar los iconos de .exe'
+      if [[ $adopt == true && ! -e $EXE_ICONS_BIN/exe-thumbnailer ]] &&
+         grep -qxF -- "Exec=$EXE_ICONS_BIN/exe-thumbnailer %i %o %s" "$legacy_entry"; then
+        rm -f -- "$legacy_entry"
+      fi
     fi
     mkdir -p -- "$EXE_ICONS_THUMBNAILERS"
     cat >"$EXE_ICONS_ENTRY" <<EOF
@@ -47,12 +57,9 @@ MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-exec
 EOF
     python3 "$TOOL_DIR/bin/exe-fail-cache.py" "${XDG_CACHE_HOME:-$HOME/.cache}/thumbnails/fail/gnome-thumbnail-factory"
   else
-    if [[ -e $EXE_ICONS_FILE || -L $EXE_ICONS_FILE || -f $STATE_DIR/exe-icons.icoutils-installed ]]; then
-      mkdir -p -- "$STATE_DIR"
-      install_helper_i18n
-      install -m 0644 -- "$TOOL_DIR/bin/exe-icons.sh" "$STATE_DIR/exe-icons.sh"
-      privileged /usr/bin/bash "$STATE_DIR/exe-icons.sh" remove ||
-        fail 'no se pudieron quitar los iconos de .exe'
+    if system_package_owned "$marker"; then flags=(--owned); fi
+    if [[ -e $EXE_ICONS_FILE || -L $EXE_ICONS_FILE || ${#flags[@]} != 0 ]]; then
+      system_run exe-icons remove "${flags[@]}" || fail 'no se pudieron quitar los iconos de .exe'
     fi
     rm -f -- "$EXE_ICONS_ENTRY" "$STATE_DIR/exe-icons.sh" "$STATE_DIR/exe-thumbnailer" "$STATE_DIR/exe-icons.icoutils-installed"
   fi
@@ -63,7 +70,8 @@ exe_icons_status() {
   exe_icons_enabled && enabled=true
   if [[ $enabled == true ]]; then
     exe_icons_installed && applied=true
-  elif [[ ! -e $EXE_ICONS_FILE && ! -L $EXE_ICONS_FILE && ! -f $STATE_DIR/exe-icons.icoutils-installed ]]; then
+  elif [[ ! -e $EXE_ICONS_FILE && ! -L $EXE_ICONS_FILE ]] &&
+       ! system_package_owned "$STATE_DIR/exe-icons.icoutils-installed"; then
     applied=true
   fi
   jq -n --argjson enabled "$enabled" --argjson applied "$applied" \

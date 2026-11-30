@@ -3,6 +3,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -18,13 +19,32 @@ class DiskTilesLifecycle(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(prefix="disk-tiles-test-")
         self.addCleanup(self.temporary.cleanup)
         self.root = Path(self.temporary.name)
-        self.environment = patch.dict(os.environ, {"XDG_DATA_HOME": str(self.root / "data"),
+        self.environment = patch.dict(os.environ, {"HOME": str(self.root / "home"),
+                                                  "XDG_DATA_HOME": str(self.root / "data"),
                                                   "XDG_CONFIG_HOME": str(self.root / "config")})
         self.environment.start()
         self.addCleanup(self.environment.stop)
         self.state = self.root / "state/disk-tiles"
         self.source = ROOT / "nautilus/disk_tiles.py"
         self.extension, self.bookmark = manage.locations()
+
+    def backend_environment(self):
+        # Both paths are local test fixtures passed as positional arguments.
+        subprocess.run(  # noqa: S603
+            ["/bin/bash", "-c", 'source "$1"; test_guard_init "$2"', "_",
+             str(ROOT / "tests/command-guards.sh"), str(self.root)],
+            check=True,
+        )
+        log = self.root / "blocked-commands"
+        self.addCleanup(lambda: self.assertFalse(log.exists(), log.read_text() if log.exists() else ""))
+        return dict(os.environ, PATH=f"{self.root / 'command-guards'}:{os.environ['PATH']}",
+                    OMARCHY_TOOL_TEST_GUARD_LOG=str(log), OMARCHY_TOOL_PRIV="false",
+                    OMARCHY_TOOL_SYSTEM_DIR=str(self.root / "system"),
+                    OMARCHY_TOOL_PACKAGE_DIR=str(self.root / "no-package"),
+                    OMARCHY_TOOL_COMPOSE=str(self.root / "no-compose"),
+                    OMARCHY_TOOL_VM_PID="", OMARCHY_TOOL_OMARCHY="/usr/bin/false",
+                    OMARCHY_TOOL_EXE_BIN_DIR=str(self.root / "system-bin"),
+                    OMARCHY_TOOL_HYPR_DIR=str(self.root / "hypr"))
 
     def enable(self):
         manage.enable(self.state, self.source)
@@ -199,7 +219,7 @@ class DiskTilesLifecycle(unittest.TestCase):
         self.assertFalse(self.state.exists())
 
     def test_uninstaller_keeps_state_if_privileged_cleanup_fails(self):
-        import subprocess
+        base_env = self.backend_environment()
         for kind in ("compose", "webhid"):
             with self.subTest(kind=kind):
                 state = self.root / kind
@@ -209,16 +229,16 @@ class DiskTilesLifecycle(unittest.TestCase):
                 rules = self.root / "fake-udev.rules"
                 rules.touch()
                 if kind == "compose": (state / "compose.applied").write_text("1\n")
-                env = dict(os.environ, OMARCHY_TOOL_STATE_DIR=str(state),
+                env = dict(base_env, OMARCHY_TOOL_STATE_DIR=str(state),
                            OMARCHY_TOOL_CONFIG_DIR=str(self.root / "tool-config"),
-                           OMARCHY_TOOL_PRIV="", OMARCHY_TOOL_UDEV_RULES=str(rules))
+                           OMARCHY_TOOL_UDEV_RULES=str(rules))
                 result = subprocess.run(["bash", str(ROOT / "bin/uninstall.sh")], env=env,
                                         capture_output=True, text=True)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertTrue(helper.exists(), "failed cleanup must retain its helper for retry")
 
     def test_tool_switch_and_external_uninstaller_full_lifecycle(self):
-        import subprocess
+        base_env = self.backend_environment()
         commands = self.root / "fake-bin"
         commands.mkdir()
         notice_log = self.root / "notices.log"
@@ -241,16 +261,16 @@ class DiskTilesLifecycle(unittest.TestCase):
         runtime.mkdir()
         state = self.root / "tool-state"
         config = self.root / "tool-config"
-        env = dict(os.environ, PATH=str(commands) + ":" + os.environ["PATH"], LC_ALL="C.UTF-8",
+        env = dict(base_env, PATH=f"{commands}:{base_env['PATH']}", LC_ALL="C.UTF-8",
+                   OMARCHY_TOOL_PLUGINS_DIR=str(self.root / "no-plugins"),
+                   OMARCHY_TOOL_PACKAGE_DIR=str(self.root / "no-package"),
                    PYTHONPATH=str(stubs),
                    DISK_TILES_TEST_NOTICES=str(notice_log),
                    XDG_RUNTIME_DIR=str(runtime), OMARCHY_TOOL_STATE_DIR=str(state),
                    OMARCHY_TOOL_CONFIG_DIR=str(config), OMARCHY_TOOL_WINDOWS_SHARED=str(self.root / "shared"),
                    OMARCHY_TOOL_APPLICATIONS_DIR=str(self.root / "applications"),
                    OMARCHY_TOOL_MENU_FILE=str(self.root / "menu.jsonc"),
-                   OMARCHY_TOOL_HYPR_DIR=str(self.root / "hypr"),
                    OMARCHY_TOOL_UDEV_RULES=str(self.root / "rules"),
-                   OMARCHY_TOOL_EXE_BIN_DIR=str(self.root / "system-bin"),
                    OMARCHY_TOOL_THUMBNAILERS_DIR=str(self.root / "thumbnailers"))
         def tool(*arguments):
             result = subprocess.run([str(ROOT / "bin/omarchy-tool"), *arguments], env=env,

@@ -10,8 +10,8 @@
 # "this one in Windows": while a prepared Windows runs, switching it on hands
 # it over on the spot and off gives it back (bin/usb-live.sh through the QEMU
 # monitor), nothing has to be closed. Devices left on go over by themselves
-# when Windows opens: the panel polls bin/usb-watch.sh and runs sync-live
-# when the VM appears. SUPER+ALT+U, or "Devolver periféricos a Linux" inside
+# when Windows opens: the session worker runs sync-live when the VM appears.
+# SUPER+ALT+U, or "Devolver periféricos a Linux" inside
 # Windows, gives everything back and switches those devices off.
 #
 # The cursor of a passed mouse moves on the VM's own screen, not in the remote
@@ -75,17 +75,14 @@ usb_windows_compose_args() {
 }
 
 usb_windows_apply() {
-  mkdir -p -- "$STATE_DIR"
-  install_helper_i18n
-  install -m 0644 -- "$TOOL_DIR/bin/usb-live.sh" "$STATE_DIR/usb-live.sh"
   hotkeys_sync
   compose_sync || fail "no se pudo cambiar la configuración de Windows"
   usb_windows_sync_windows_folder
 }
 
 # "Devolver periféricos a Linux" in Shared › Omarchy Tool › Periféricos: run
-# inside Windows, it leaves .devolver-usb there, and the panel (polling
-# usb-watch.sh) runs check-request, for when SUPER+ALT+U is forgotten. The
+# inside Windows, it leaves .devolver-usb there and the session worker runs
+# check-request, for when SUPER+ALT+U is forgotten. The
 # folder is shared with other modules: only our files come and go.
 usb_windows_sync_windows_folder() {
   local folder=$USB_WINDOWS_FOLDER
@@ -107,9 +104,18 @@ usb_windows_check_request() {
   usb_windows_move linux --all
 }
 
+# Only with Omarchy's Windows VM installed.
+usb_windows_available() {
+  [[ -f $COMPOSE_FILE ]]
+}
+
 # SUPER+ALT+U gives everything in Windows back to Linux, with no mouse needed.
 # dont_inhibit: it works even while the Windows window holds the keyboard.
+# Never without the VM: nothing is left to give back, and o.bind is Omarchy's
+# Lua, so plain Hyprland never gets it.
 usb_windows_hotkeys() {
+  platform_omarchy || return 0
+  usb_windows_available || return 0
   usb_windows_enabled || return 0
   printf 'o.bind("SUPER + ALT + U", %s, %s, { dont_inhibit = true })\n' \
     "$(jq -Rn --arg text "$(tool_text 'Devolver periféricos a Linux')" '$text')" \
@@ -172,9 +178,7 @@ usb_windows_live() {
   shift 2
   (($#)) || return 0
   mkdir -p -- "$STATE_DIR"
-  install_helper_i18n
-  install -m 0644 -- "$TOOL_DIR/bin/usb-live.sh" "$STATE_DIR/usb-live.sh"
-  privileged /usr/bin/bash "$STATE_DIR/usb-live.sh" "$action" "$@" || return 1
+  system_run usb-live "$action" "$@" || return
   state=$(usb_windows_live_state)
   [[ -f $state && $(head -n1 "$state") == "$pid" ]] || echo "$pid" >"$state"
   for id in "$@"; do
@@ -188,7 +192,7 @@ usb_windows_live() {
 }
 
 # sync-live: make a running, prepared Windows hold exactly the devices whose
-# switch is on (and that are plugged in). The panel runs it when Windows opens
+# switch is on (and that are plugged in). The worker runs it when Windows opens
 # and after every switch change.
 usb_windows_sync_live() {
   local pid id attach=() detach=() connected
@@ -266,6 +270,8 @@ usb_windows_viewer_windows() {
 }
 
 # console-open: Windows on its own screen, where a passed mouse shows.
+# Omarchy's commands (omarchy-windows-vm, omarchy-launch-webapp) stay as they
+# are here and in console-close: without the VM these actions are refused.
 usb_windows_console_open() {
   local url
   [[ -f $COMPOSE_FILE ]] || fail "Windows no está instalado"
@@ -275,6 +281,9 @@ usb_windows_console_open() {
     fail "cierra antes la ventana de Windows"
   fi
   if [[ -z $(usb_windows_vm_pid) ]]; then
+    if [[ -n $(windows_disks_applied_problem) ]]; then
+      compose_sync || fail "no se pudo cambiar la configuración de Windows"
+    fi
     usb_windows_notify "Abriendo Windows con tu ratón" "Tarda un poco. Se abrirá la pantalla de Windows y tus periféricos encendidos pasarán solos."
     PATH="$TOOL_DIR/bin/no-rdp:$PATH" omarchy-windows-vm launch --keep-alive >/dev/null 2>&1 ||
       fail "no se pudo abrir Windows"

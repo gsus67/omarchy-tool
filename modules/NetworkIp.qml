@@ -21,6 +21,8 @@ Column {
   readonly property var adapters: network.adapters || []
   // Omarchy's DNS for every adapter overrides each adapter's own.
   readonly property bool dnsPerAdapter: !network.globalDns || network.globalDns === "DHCP"
+  // Omarchy's menu rows and global DNS only exist on Omarchy.
+  readonly property bool onOmarchy: tool ? tool.onOmarchy !== false : true
 
   width: parent ? parent.width : implicitWidth
   spacing: Style.space(8)
@@ -31,20 +33,20 @@ Column {
 
   Text {
     textFormat: Text.PlainText
-    text: root.t("Cambia la IP y los DNS de cada adaptador aquí o desde el menú de Omarchy: Setup › Network › IP y Setup › Network › DNS.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    text: root.onOmarchy
+      ? root.t("Cambia la IP y los DNS de cada adaptador aquí o desde el menú de Omarchy: Setup › Network › IP y Setup › Network › DNS.")
+      : root.t("Cambia la IP y los DNS de cada adaptador aquí.")
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
   }
 
   Text {
-    visible: root.active && !root.dnsPerAdapter
+    visible: root.onOmarchy && root.active && !root.dnsPerAdapter
     textFormat: Text.PlainText
     text: root.t("Los DNS de Omarchy están en %1 para todos los adaptadores; ponlos en DHCP para elegirlos por adaptador.").replace("%1", root.network.globalDns || "")
     color: root.fg
-    font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -76,7 +78,6 @@ Column {
         text: (card.modelData.type === "wifi" ? "Wi-Fi" : "Ethernet") + " (" + card.device + ")"
           + (card.modelData.connected ? " · " + card.modelData.connection : "")
         color: root.fg
-        font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
         font.bold: true
         elide: Text.ElideRight
@@ -88,8 +89,7 @@ Column {
         text: card.modelData.connected
           ? card.modelData.address + (card.modelData.gateway ? root.t(" · puerta de enlace ") + card.modelData.gateway : "")
           : root.t("Sin conexión")
-        color: Qt.darker(root.fg, 1.5)
-        font.family: Style.font.family
+        color: Commons.Color.muted
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent.width
@@ -105,8 +105,7 @@ Column {
           text: "IP"
           width: Style.space(40)
           anchors.verticalCenter: parent.verticalCenter
-          color: Qt.darker(root.fg, 1.4)
-          font.family: Style.font.family
+          color: Commons.Color.muted
           font.pixelSize: Style.font.bodySmall
           font.bold: true
         }
@@ -186,8 +185,7 @@ Column {
           text: "DNS"
           width: Style.space(40)
           anchors.verticalCenter: parent.verticalCenter
-          color: Qt.darker(root.fg, 1.4)
-          font.family: Style.font.family
+          color: Commons.Color.muted
           font.pixelSize: Style.font.bodySmall
           font.bold: true
         }

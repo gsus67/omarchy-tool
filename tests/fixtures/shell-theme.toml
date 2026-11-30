@@ -1,0 +1,14 @@
+[hyprland]
+active-border = #11223340 #44556680 #778899c0 45deg # trailing comment
+note = "keep # inside" # trailing comment
+
+[popups]
+border = hyprland.active-border
+border-alpha = 0.5
+background = "#000000"
+text = "#ffffff"
+
+[controls]
+normal-border = "rgb(aabbcc)"
+hover-cursor-border = "0x80123456"
+selected-border = "rgba(10, 20, 30, 0.25)"

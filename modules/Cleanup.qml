@@ -210,8 +210,7 @@ Column {
     textFormat: Text.PlainText
     text: root.cacheView ? root.t("Marca lo que quieres borrar y pulsa Limpiar afuera.")
       : root.t("Limpia cada cosa por separado. Primero se muestra qué se va a borrar.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -222,7 +221,6 @@ Column {
     textFormat: Text.PlainText
     text: root.t("Calculando…")
     color: root.fg
-    font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
     width: parent.width
   }
@@ -232,7 +230,6 @@ Column {
     textFormat: Text.PlainText
     text: root.t("No hay nada que limpiar.")
     color: root.fg
-    font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
     width: parent.width
   }
@@ -261,7 +258,6 @@ Column {
           textFormat: Text.PlainText
           text: root.t(row.modelData.title) + " · " + root.formatBytes(row.modelData.bytes)
           color: root.fg
-          font.family: Style.font.family
           font.pixelSize: Style.font.bodySmall
           font.bold: true
           wrapMode: Text.Wrap
@@ -301,8 +297,7 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: row.isCache ? root.t(row.modelData.summary) + " " + root.markedSummary(row.modelData) : root.t(row.modelData.summary)
-        color: Qt.darker(root.fg, 1.5)
-        font.family: Style.font.family
+        color: Commons.Color.muted
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent.width
@@ -314,7 +309,6 @@ Column {
         textFormat: Text.PlainText
         text: row.confirming ? root.t("Se borrará: %1").replace("%1", root.formatBytes(root.confirmation.bytes)) : ""
         color: root.fg
-        font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
         font.bold: true
         wrapMode: Text.Wrap
@@ -326,7 +320,6 @@ Column {
         textFormat: Text.PlainText
         text: row.confirming ? root.confirmation.names.join(", ") : ""
         color: root.fg
-        font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent.width
@@ -337,7 +330,6 @@ Column {
         textFormat: Text.PlainText
         text: row.confirming ? root.t(root.confirmation.warning) : ""
         color: Commons.Color.urgent
-        font.family: Style.font.family
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent.width
@@ -347,8 +339,7 @@ Column {
         visible: row.confirming && root.confirmation.needsRoot === true
         textFormat: Text.PlainText
         text: root.t("Pedirá tu contraseña.")
-        color: Qt.darker(root.fg, 1.5)
-        font.family: Style.font.family
+        color: Commons.Color.muted
         font.pixelSize: Style.font.bodySmall
         width: parent.width
       }
@@ -414,7 +405,6 @@ Column {
             textFormat: Text.PlainText
             text: root.t(cacheRow.modelData.title) + " · " + root.formatBytes(cacheRow.modelData.bytes)
             color: root.fg
-            font.family: Style.font.family
             font.pixelSize: Style.font.bodySmall
             font.bold: true
             wrapMode: Text.Wrap
@@ -426,8 +416,7 @@ Column {
             text: root.t(cacheRow.modelData.summary)
               + (cacheRow.markedCount > 0 && !cacheRow.allMarked
                 ? " " + root.t("%1 de %2 marcadas.").replace("%1", cacheRow.markedCount).replace("%2", cacheRow.modelData.folders.length) : "")
-            color: Qt.darker(root.fg, 1.5)
-            font.family: Style.font.family
+            color: Commons.Color.muted
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.Wrap
             width: parent.width
@@ -453,7 +442,6 @@ Column {
     textFormat: Text.PlainText
     text: root.readError
     color: Commons.Color.urgent
-    font.family: Style.font.family
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width

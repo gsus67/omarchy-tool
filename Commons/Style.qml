@@ -1,0 +1,76 @@
+pragma Singleton
+import QtQuick
+import qs.Commons as Commons
+
+QtObject {
+  id: root
+
+  readonly property real fontBase: Math.max(1, Commons.Color.fontBaseSize)
+  readonly property real spacingFactor: Commons.Color.spacingScale
+    * (Commons.Color.shellBoolean("spacing.scale-with-font", true) ? fontBase / 12 : 1)
+
+  readonly property QtObject font: QtObject {
+    readonly property int caption: root.fontSize("caption", 10 / 12)
+    readonly property int bodySmall: root.fontSize("body-small", 11 / 12)
+    readonly property int body: root.fontSize("body", 1)
+    readonly property int subtitle: root.fontSize("subtitle", 13 / 12)
+    readonly property int title: root.fontSize("title", 14 / 12)
+    readonly property int heading: root.fontSize("heading", 16 / 12)
+  }
+
+  readonly property QtObject spacing: QtObject {
+    readonly property int xxs: root.spacingSize("xxs", 2)
+    readonly property int xs: root.spacingSize("xs", 3)
+    readonly property int sm: root.spacingSize("sm", 4)
+    readonly property int md: root.spacingSize("md", 6)
+    readonly property int lg: root.spacingSize("lg", 8)
+    readonly property int xl: root.spacingSize("xl", 10)
+    readonly property int xxl: root.spacingSize("xxl", 12)
+    readonly property int xxxl: root.spacingSize("xxxl", 14)
+    readonly property int huge: root.spacingSize("huge", 18)
+    readonly property int controlGap: root.spacingSize("control-gap", 8)
+    readonly property int controlPaddingX: root.spacingSize("control-padding-x", 10)
+    readonly property int controlPaddingY: root.spacingSize("control-padding-y", 6)
+    readonly property int inputPaddingY: root.spacingSize("input-padding-y", 7)
+    readonly property int controlHeight: root.spacingSize("control-height", 28)
+    readonly property int popupRowHeight: root.spacingSize("popup-row-height", 28)
+    readonly property int rowGap: root.spacingSize("row-gap", 8)
+    readonly property int rowPaddingX: root.spacingSize("row-padding-x", 12)
+    readonly property int labelGap: root.spacingSize("label-gap", 4)
+    readonly property int panelGap: root.spacingSize("panel-gap", 14)
+    readonly property int panelPadding: root.spacingSize("panel-padding", 18)
+    readonly property int popupPadding: root.spacingSize("popup-padding", 14)
+  }
+
+  readonly property int cornerRadius: 0
+
+  function fontSize(name, ratio) {
+    return Math.max(1, Math.round(Commons.Color.shellNumber("font." + name, fontBase * ratio, 1)))
+  }
+
+  function spacingSize(name, fallback) {
+    var key = "spacing." + name
+    if (Commons.Color.shellValues[key] !== undefined)
+      return Math.max(0, Math.round(Commons.Color.shellNumber(key, fallback, 0)))
+    return Math.max(0, Math.round(fallback * spacingFactor))
+  }
+
+  function space(value) {
+    return Math.max(1, Math.round(value * spacingFactor))
+  }
+
+  function controlFill(state) {
+    if (state === "pressed") return Commons.Color.controlPressedFill
+    if (state === "selected") return Commons.Color.controlSelectedFill
+    if (state === "focus") return Commons.Color.controlFocusFill
+    if (state === "hover-cursor") return Commons.Color.controlHoverFill
+    return Commons.Color.controlNormalFill
+  }
+
+  function controlText(state, fallback) {
+    if (state === "selected") return Commons.Color.controlSelectedText
+    if (state === "focus") return Commons.Color.controlFocusText
+    if (state === "hover-cursor" || state === "pressed") return Commons.Color.controlHoverText
+    return Commons.Color.controlNormalText || fallback
+  }
+}

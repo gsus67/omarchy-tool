@@ -2,87 +2,107 @@
 
 # Removes every trace omarchy-tool leaves outside its plugin folder. `omarchy
 # plugin remove` never runs plugin code, so `omarchy-tool apply` copies this
-# script to $STATE_DIR, and the panel runs it as the shell unloads it once the
-# plugin folder is gone.
-#
-#   uninstall.sh [plugin-dir]   With a plugin dir, do nothing while it exists.
+# script to $STATE_DIR; the service calls it once its plugin folder is gone.
+# With --from-tree the CLI identifies the installation being removed.
 
-plugin_dir=${1:-}
-if [[ -n $plugin_dir && -e $plugin_dir/manifest.json ]]; then
-  exit 0
+((EUID != 0)) || { printf 'Run the uninstaller as your desktop user.\n' >&2; exit 1; }
+
+removed_plugin=${1:-}
+source_tree=''
+if [[ $removed_plugin == --from-tree ]]; then
+  source_tree=${2:?expected the installation tree}
+  removed_plugin=''
 fi
+[[ -z $removed_plugin || ! -e $removed_plugin/manifest.json ]] || exit 0
 
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
-
-# Another install is still there (the plugin id changed in v0.0.30, so the
-# old and new folders can coexist while moving over): it owns the system.
-if [[ -n $plugin_dir ]]; then
-  for manifest in "${OMARCHY_TOOL_PLUGINS_DIR:-$config_home/omarchy/plugins}"/*/manifest.json; do
-    [[ -f $manifest ]] || continue
-    case $(jq -r '.id // empty' "$manifest" 2>/dev/null) in
-      omarchy-tool | io.github.gsus67.omarchy-tool) exit 0 ;;
-    esac
-  done
-fi
 state_dir="${OMARCHY_TOOL_STATE_DIR:-$data_home/omarchy-tool}"
 config_dir="${OMARCHY_TOOL_CONFIG_DIR:-$config_home/omarchy-tool}"
 desktop="${OMARCHY_TOOL_APPLICATIONS_DIR:-$data_home/applications}/windows-vm.desktop"
+app_desktop="${OMARCHY_TOOL_APPLICATIONS_DIR:-$data_home/applications}/omarchy-tool.desktop"
 menu="${OMARCHY_TOOL_MENU_FILE:-$config_home/omarchy/extensions/omarchy-menu.jsonc}"
-if [[ -f $state_dir/i18n.sh ]]; then
-  # shellcheck source=/dev/null
-  source "$state_dir/i18n.sh"
-else
-  tool_text() { printf '%s' "$1"; }
-fi
+shell_json="${OMARCHY_TOOL_SHELL_JSON:-$config_home/omarchy/shell.json}"
+helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=/dev/null
+source "$helper_dir/i18n.sh"
+# shellcheck source=/dev/null
+source "$helper_dir/privileged.sh"
+# shellcheck source=/dev/null
+source "$helper_dir/system-trust.sh"
+# shellcheck source=/dev/null
+source "$helper_dir/system-helpers.sh"
+# shellcheck source=/dev/null
+source "$helper_dir/shell-integration.sh"
 
-# What we added to the Windows VM (shared disks, USB devices) lives in
-# Omarchy's root-owned compose; taking it out needs the password once.
-editor=''
-if [[ -f $state_dir/compose.applied && -f $state_dir/compose-edit.sh ]]; then
-  editor="$state_dir/compose-edit.sh"
-elif [[ -f $state_dir/windows-disks.applied && -f $state_dir/compose-shares.sh ]]; then
-  editor="$state_dir/compose-shares.sh" # v0.0.7-v0.0.10
+runtime=$(tool_lock_dir "$state_dir") || exit 1
+exec 8>"$runtime/omarchy-tool.lock"
+flock 8 || exit 1
+# A plugin may have been reinstalled while we waited for an action to finish.
+[[ -z $removed_plugin || ! -e $removed_plugin/manifest.json ]] || exit 0
+
+plugin_id=io.github.gsus67.omarchy-tool
+removed_id=$plugin_id
+if [[ -n $removed_plugin && $(basename -- "$removed_plugin") == omarchy-tool ]]; then
+  removed_id=omarchy-tool
 fi
-if [[ -n $editor ]]; then
-  if [[ -n ${OMARCHY_TOOL_PRIV+x} ]]; then
-    ${OMARCHY_TOOL_PRIV:+$OMARCHY_TOOL_PRIV} /usr/bin/bash "$editor" || exit 1
-  else
-    pkexec /usr/bin/bash "$editor" || exit 1
+package_dir=${OMARCHY_TOOL_PACKAGE_DIR:-/usr/share/omarchy-tool}
+if [[ -f $package_dir/manifest.json ]]; then
+  package_dir=$(realpath -- "$package_dir") || exit 1
+fi
+plugin_locations=("${OMARCHY_TOOL_PLUGINS_DIR:-$config_home/omarchy/plugins}")
+if [[ -z ${OMARCHY_TOOL_PLUGINS_DIR:-} && $config_home != "$HOME/.config" ]]; then
+  plugin_locations+=("$HOME/.config/omarchy/plugins")
+fi
+remaining_plugin=''
+remaining_id=''
+for plugins in "${plugin_locations[@]}"; do
+  for id in "$plugin_id" omarchy-tool; do
+    candidate="$plugins/$id"
+    [[ -f $candidate/manifest.json ]] || continue
+    candidate=$(realpath -- "$candidate") || continue
+    [[ $candidate != "$source_tree" && $candidate != "$removed_plugin" ]] || continue
+    [[ $(jq -r '.id // empty' "$candidate/manifest.json") == "$id" ]] || continue
+    remaining_plugin=$candidate
+    remaining_id=$id
+    break 2
+  done
+done
+
+if [[ -n $remaining_plugin && -z $source_tree && -z $removed_plugin ]]; then
+  # Manual invocation of the cached uninstaller has no source installation.
+  exit 0
+fi
+if [[ -n $remaining_plugin || ( -f $package_dir/manifest.json && $package_dir != "$source_tree" ) ]]; then
+  if [[ -n $removed_plugin && $remaining_id != "$removed_id" ]]; then
+    shell_app_entry "$shell_json" remove "$removed_id" || exit 1
   fi
+  survivor=${remaining_plugin:-$package_dir}
+  if [[ -x $survivor/bin/omarchy-tool-app ]]; then
+    "$survivor/bin/omarchy-tool" integrations 8>&- || exit 1
+  fi
+  exit 0
 fi
 
-# Browser access to peripherals: the udev rule is root's; one more password.
+# Keep the user's state intact on cancellation or the first system failure.
+sys=$(system_directory) || exit 1
 webhid_rules="${OMARCHY_TOOL_UDEV_RULES:-/etc/udev/rules.d/70-omarchy-tool-webhid.rules}"
-if [[ -f $webhid_rules && -f $state_dir/udev-webhid.sh ]]; then
-  if [[ -n ${OMARCHY_TOOL_PRIV+x} ]]; then
-    ${OMARCHY_TOOL_PRIV:+$OMARCHY_TOOL_PRIV} /usr/bin/bash "$state_dir/udev-webhid.sh" || exit 1
-  else
-    pkexec /usr/bin/bash "$state_dir/udev-webhid.sh" || exit 1
-  fi
-fi
-
-# Windows program icons: remove the system helper and only our own package.
-# Keep the copied helper and ownership marker if the password is cancelled,
-# so a later uninstall can finish instead of forgetting an installed package.
 exe_bin="${OMARCHY_TOOL_EXE_BIN_DIR:-/usr/local/bin}/omarchy-tool-exe-thumbnailer"
-if [[ -e $exe_bin || -L $exe_bin || -f $state_dir/exe-icons.icoutils-installed ]]; then
-  if [[ ! -f $state_dir/exe-icons.sh ]]; then
-    printf 'omarchy-tool: %s\n' "$(tool_text 'no se pudieron quitar los iconos de .exe')" >&2
-    exit 1
-  fi
-  if [[ -n ${OMARCHY_TOOL_PRIV+x} ]]; then
-    ${OMARCHY_TOOL_PRIV:+$OMARCHY_TOOL_PRIV} /usr/bin/bash "$state_dir/exe-icons.sh" remove || exit 1
-  else
-    pkexec /usr/bin/bash "$state_dir/exe-icons.sh" remove || exit 1
-  fi
+flags=()
+if system_package_owned "$state_dir/exe-icons.icoutils-installed"; then flags+=(--owned-icoutils); fi
+if system_package_owned "$state_dir/exe-proton/umu-installed"; then flags+=(--owned-umu); fi
+if [[ -e $sys || -L $sys || -f $state_dir/compose.applied || -f $state_dir/windows-disks.applied ||
+      -e $webhid_rules || -e $exe_bin || -L $exe_bin || ${#flags[@]} != 0 ]]; then
+  system_run uninstall "${flags[@]}" || exit "$?"
+  rm -f -- "$state_dir/compose.applied" "$state_dir/windows-disks.applied" \
+    "$state_dir/exe-icons.icoutils-installed" "$state_dir/exe-proton/umu-installed" || exit 1
 fi
-rm -f -- "${OMARCHY_TOOL_THUMBNAILERS_DIR:-$data_home/thumbnailers}/omarchy-tool-exe.thumbnailer"
 
-# Proton cleanup is entirely user-side except removal of our own package.
-# The copied script also stops preparation before deleting its inventory.
-# Copies of the prefix's data are the user's: they are never in this inventory.
+# The cached Proton cleanup may predate the protected helpers. Remove its
+# ownership marker before invoking its user-session cleanup.
+rm -f -- "${OMARCHY_TOOL_THUMBNAILERS_DIR:-$data_home/thumbnailers}/omarchy-tool-exe.thumbnailer"
 if [[ -d $state_dir/exe-proton ]]; then
+  rm -f -- "$state_dir/exe-proton/umu-installed" || exit 1
   bash "$state_dir/exe-proton/cleanup.sh" || exit 1
 fi
 
@@ -138,5 +158,10 @@ if [[ -f $menu ]]; then
   # Setup › Network › IP and per-adapter DNS rows; the network keeps its settings.
   sed -i -E '/^  "setup\.network\.(ip|dns)[.A-Za-z0-9_-]*": \{.*\/network-ip\.sh/d' "$menu"
 fi
+
+# The application entry and any pre-app service/widget references.
+rm -f -- "$app_desktop"
+shell_app_entry "$shell_json" remove "$plugin_id" || exit 1
+shell_app_entry "$shell_json" remove omarchy-tool || exit 1
 
 rm -rf -- "$state_dir" "$config_dir"

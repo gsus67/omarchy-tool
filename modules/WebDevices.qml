@@ -43,8 +43,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Deja que el navegador configure estos dispositivos, para páginas como CORSAIR Web Hub. Solo tu sesión tiene acceso. Los cambios piden tu contraseña; después recarga la página y dale a conectar.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -53,8 +52,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Dispositivos USB")
-    color: Qt.darker(root.fg, 1.4)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)
@@ -64,8 +62,7 @@ Column {
     textFormat: Text.PlainText
     visible: root.rows.length === 0
     text: root.t("No hay dispositivos USB de este tipo conectados.")
-    color: Qt.darker(root.fg, 1.5)
-    font.family: Style.font.family
+    color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width

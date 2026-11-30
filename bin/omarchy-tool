@@ -10,26 +10,37 @@
 # Usage:
 #   omarchy-tool status                 JSON state of every module
 #   omarchy-tool apply                  Re-apply every module's config
+#   omarchy-tool session                Apply at login and watch the Windows VM
 #   omarchy-tool uninstall              Remove every trace outside the plugin
 #   omarchy-tool self-update            Update from GitHub if a newer version exists
 #   omarchy-tool modules                List module names
 #   omarchy-tool <module> <action> ...  Run a module action
 
 set -euo pipefail
+((EUID != 0)) || { printf 'Run omarchy-tool as your desktop user.\n' >&2; exit 1; }
 
 TOOL_DIR=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
 source "$TOOL_DIR/bin/i18n.sh"
+source "$TOOL_DIR/bin/platform.sh"
+source "$TOOL_DIR/bin/shell-integration.sh"
+source "$TOOL_DIR/bin/privileged.sh"
+source "$TOOL_DIR/bin/system-trust.sh"
+source "$TOOL_DIR/bin/system-helpers.sh"
+source "$TOOL_DIR/bin/share-paths.sh"
 TOOL_VERSION=$(jq -r '.version // "0.0.0"' "$TOOL_DIR/manifest.json" 2>/dev/null || echo "0.0.0")
 CONFIG_DIR="${OMARCHY_TOOL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-tool}"
 CONFIG_FILE="$CONFIG_DIR/config.json"
 STATE_DIR="${OMARCHY_TOOL_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-tool}"
+APPLICATIONS_DIR="${OMARCHY_TOOL_APPLICATIONS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}"
+APP_ENTRY="$APPLICATIONS_DIR/omarchy-tool.desktop"
+SHELL_JSON="${OMARCHY_TOOL_SHELL_JSON:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json}"
 COMPOSE_FILE="${OMARCHY_TOOL_COMPOSE:-/var/lib/omarchy/windows/docker-compose.yml}"
 HYPR_DIR="${OMARCHY_TOOL_HYPR_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}"
 MENU_FILE="${OMARCHY_TOOL_MENU_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/extensions/omarchy-menu.jsonc}"
 export TOOL_DIR CONFIG_DIR CONFIG_FILE STATE_DIR
 
 fail() {
-  OPERATION_ERROR=$(tool_text "$*")
+  OPERATION_ERROR=$(tool_text "${PRIVILEGED_ERROR:-$*}")
   printf 'omarchy-tool: %s\n' "$OPERATION_ERROR" >&2
   exit 1
 }
@@ -37,10 +48,7 @@ fail() {
 # Explicit switches give feedback even if the panel closes during a password
 # prompt. Startup apply and automatic background work remain quiet.
 operation_notice() {
-  local urgency=$1 message=$2
-  command -v omarchy-notification-send >/dev/null || return 0
-  timeout 3 omarchy-notification-send --app-name "Omarchy Tool" -u "$urgency" \
-    "Omarchy Tool" "$message" >/dev/null 2>&1 || true
+  tool_notify "$1" "Omarchy Tool" "$2"
 }
 
 operation_title() {
@@ -122,16 +130,6 @@ config_update() {
   mv -f -- "$tmp" "$CONFIG_FILE"
 }
 
-# Run a command as root: pkexec, which shows Omarchy's password dialog. Tests
-# set OMARCHY_TOOL_PRIV ("" runs it directly, "false" simulates a refusal).
-privileged() {
-  if [[ -n ${OMARCHY_TOOL_PRIV+x} ]]; then
-    ${OMARCHY_TOOL_PRIV:+$OMARCHY_TOOL_PRIV} "$@"
-  else
-    pkexec "$@"
-  fi
-}
-
 # --- Windows VM compose --------------------------------------------------------
 #
 # Several modules add to Omarchy's root-owned Windows VM compose (shared disks,
@@ -185,38 +183,40 @@ compose_in_sync() {
 }
 
 compose_sync() {
-  local record line args=() desired
+  local record line args=() desired problem
   record=$(compose_record)
   mkdir -p -- "$STATE_DIR"
-  install_helper_i18n
-  install -m 0644 -- "$TOOL_DIR/bin/compose-edit.sh" "$STATE_DIR/compose-edit.sh"
+  problem=$(windows_disks_applied_problem)
 
   # v0.0.7-v0.0.10 kept shared folders alone in windows-disks.applied.
-  if [[ -f $STATE_DIR/windows-disks.applied ]]; then
-    if [[ ! -e $record ]]; then
-      { head -n1 "$STATE_DIR/windows-disks.applied"; tail -n +2 "$STATE_DIR/windows-disks.applied" | sed 's/^/--share /'; } >"$record"
-    fi
-    rm -f -- "$STATE_DIR/windows-disks.applied" "$STATE_DIR/compose-shares.sh"
+  if [[ -f $STATE_DIR/windows-disks.applied && ! -e $record ]]; then
+    { head -n1 "$STATE_DIR/windows-disks.applied"; tail -n +2 "$STATE_DIR/windows-disks.applied" | sed 's/^/--share /'; } >"$record"
   fi
 
   # No VM: nothing to add to, and nothing of ours can be in a compose.
   if [[ ! -f $COMPOSE_FILE ]]; then
-    rm -f -- "$record"
+    rm -f -- "$record" "$STATE_DIR/windows-disks.applied"
     return 0
   fi
-  compose_in_sync && return 0
+  if [[ $problem == unsafe ]]; then
+    tool_notify normal 'Omarchy Tool' "$(tool_text 'Se pedirá tu contraseña para retirar las carpetas compartidas de Windows que ya no son seguras.')"
+  elif [[ -z $problem ]] && compose_in_sync; then
+    rm -f -- "$STATE_DIR/windows-disks.applied"
+    return 0
+  fi
 
   desired=$(compose_desired)
   while IFS= read -r line; do
     [[ -n $line ]] && args+=("${line%% *}" "${line#* }")
   done <<<"$desired"
-  privileged /usr/bin/bash "$STATE_DIR/compose-edit.sh" "${args[@]}" || return 1
+  system_run compose-edit "${args[@]}" || return
 
   if [[ -n $desired ]]; then
     { compose_mtime; printf '%s\n' "$desired"; } >"$record"
   else
     rm -f -- "$record"
   fi
+  rm -f -- "$STATE_DIR/windows-disks.applied"
 }
 
 # --- keyboard shortcuts --------------------------------------------------------
@@ -290,23 +290,30 @@ has_fn() {
 }
 
 cmd_status() {
-  local name fn json='{}' module_json
+  local name fn json='{}' module_json available omarchy=false
   for name in $(module_names); do
     fn=$(module_fn "$name" status)
     has_fn "$fn" || continue
     module_json=$("$fn") || module_json='{"error":"status failed"}'
-    json=$(jq --arg name "$name" --argjson value "$module_json" '.[$name] = $value' <<<"$json")
+    available=false
+    module_available "$name" && available=true
+    json=$(jq --arg name "$name" --argjson value "$module_json" --argjson available "$available" \
+      '.[$name] = ($value + {available: $available})' <<<"$json")
   done
+  platform_omarchy && omarchy=true
   jq -n --arg version "$TOOL_VERSION" --arg language "$TOOL_LANGUAGE" --argjson labels "$(tool_catalog)" \
-    --arg uninstaller "$STATE_DIR/uninstall.sh" --argjson modules "$json" '
+    --arg uninstaller "$STATE_DIR/uninstall.sh" --argjson modules "$json" \
+    --argjson omarchy "$omarchy" --arg install "$(platform_install)" '
     def t($source): $labels[$source] // $source;
     def counttext($source; $n): t($source) | sub("%1"; ($n | tostring));
-    {version: $version, language: $language, uninstaller: $uninstaller, modules: $modules}
+    {version: $version, language: $language, uninstaller: $uninstaller,
+     platform: {omarchy: $omarchy, install: $install}, modules: $modules}
     | .modules |= with_entries(
       .value.summary = (
         if (.key == "windows-disks" or .key == "usb-windows") and (.value.vmInstalled | not) then t("Windows no está instalado")
         elif (.value.enabled | not) then t("Desactivado")
-        elif .key == "windows-disks" then counttext((if (.value.disks | length) == 1 then "Comparte %1 disco" else "Comparte %1 discos" end); (.value.disks | length))
+        elif .key == "windows-disks" then ([.value.disks[] | select(.shareable)] | length) as $count
+          | counttext((if $count == 1 then "Comparte %1 disco" else "Comparte %1 discos" end); $count)
         elif .key == "usb-windows" then counttext("%1 en Windows"; (.value.inWindows | length))
         elif .key == "web-devices" then counttext("%1 con acceso"; (.value.devices | length))
         elif .key == "plugins" then (.value.plugins | length | tostring) as $total
@@ -318,6 +325,7 @@ cmd_status() {
 # plugin remove` deletes the folder, this copy is what cleans up.
 install_uninstaller() {
   mkdir -p -- "$STATE_DIR"
+  install -m 0644 -- "$TOOL_DIR/bin/"{privileged,shell-integration,system-helpers,system-trust}.sh "$STATE_DIR/"
   install -m 0755 -- "$TOOL_DIR/bin/uninstall.sh" "$STATE_DIR/uninstall.sh"
   install_helper_i18n
 }
@@ -325,7 +333,66 @@ install_uninstaller() {
 install_helper_i18n() {
   mkdir -p -- "$STATE_DIR"
   install -m 0644 -- "$TOOL_DIR/bin/i18n.sh" "$STATE_DIR/i18n.sh"
+  install -m 0644 -- "$TOOL_DIR/bin/localize.sh" "$STATE_DIR/localize.sh"
   install -m 0644 -- "$TOOL_DIR/i18n/messages.json" "$STATE_DIR/messages.json"
+}
+
+# The launcher a desktop entry's Exec line runs, unquoted as install_app_entry
+# quotes it. Fails when the entry has no Exec line.
+app_entry_launcher() {
+  local line value out='' i c
+  line=$(grep -m1 '^Exec=' -- "$1" 2>/dev/null) || return 1
+  value=${line#Exec=}
+  if [[ $value == \"* ]]; then
+    value=${value#\"}
+    for ((i = 0; i < ${#value}; i++)); do
+      c=${value:i:1}
+      case $c in
+        \\) i=$((i + 1)) && out+=${value:i:1} ;;
+        \") break ;;
+        *) out+=$c ;;
+      esac
+    done
+  else
+    out=${value%% *}
+  fi
+  printf '%s\n' "${out//%%/%}"
+}
+
+install_app_entry() {
+  local launcher tmp
+  # The package ships its own entry. One a plugin or checkout left behind
+  # goes once the launcher it runs is gone, so the menu has no dead entry.
+  if [[ $(platform_install) == package ]]; then
+    [[ -f $APP_ENTRY ]] || return 0
+    launcher=$(app_entry_launcher "$APP_ENTRY") || return 0
+    if [[ $launcher == /* && ! -e $launcher ]]; then
+      rm -f -- "$APP_ENTRY"
+    fi
+    return 0
+  fi
+  launcher="$TOOL_DIR/bin/omarchy-tool-app"
+  launcher=${launcher//\\/\\\\}
+  launcher=${launcher//\"/\\\"}
+  launcher=${launcher//\`/\\\`}
+  launcher=${launcher//\$/\\\$}
+  launcher=${launcher//%/%%}
+  mkdir -p -- "$APPLICATIONS_DIR"
+  tmp=$(mktemp "$APPLICATIONS_DIR/.omarchy-tool.desktop.XXXXXX")
+  {
+    printf '%s\n' '[Desktop Entry]' 'Name=Omarchy Tool'
+    printf '%s\n' 'Comment=Switchable system tools for Omarchy'
+    printf 'Exec="%s"\n' "$launcher"
+    printf '%s\n' 'Icon=preferences-system' 'Terminal=false' 'Type=Application'
+    printf '%s\n' 'Categories=System;Utility;' 'StartupNotify=true'
+  } >"$tmp"
+  chmod 0644 -- "$tmp"
+  mv -f -- "$tmp" "$APP_ENTRY"
+}
+
+menu_entry_remove() {
+  [[ -f $MENU_FILE ]] || return 0
+  sed -i '/^  "omarchy-tool": {.*omarchy-shell omarchy-tool toggle/d' "$MENU_FILE"
 }
 
 # Insert rows (one menu entry per line) before the menu file's closing brace.
@@ -343,25 +410,17 @@ menu_insert_rows() {
   ' "$MENU_FILE" >"$tmp" && mv -f -- "$tmp" "$MENU_FILE"
 }
 
-# One row in the Omarchy menu that toggles the panel. Only an existing user
-# menu file is touched; uninstall.sh deletes the row by the same id.
-menu_entry_apply() {
-  [[ -f $MENU_FILE ]] || return 0
-  grep -q '^  "omarchy-tool": {' "$MENU_FILE" && return 0
-  menu_insert_rows '  "omarchy-tool": {"icon":"󰦬","label":"Omarchy Tool","action":"omarchy-shell omarchy-tool toggle"},'
-}
-
 # Fast-forward the installed plugin when its git remote has new commits, via
 # Omarchy's own updater. Only an install under Omarchy's plugin folder updates
 # itself; a dev checkout never does. One run at a time across bar instances.
 cmd_self_update() {
-  local plugins_dir="${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/plugins"
-  local lock="${XDG_RUNTIME_DIR:-/tmp}/omarchy-tool-update.lock" id
+  local lock id
+  [[ $(platform_install) == plugin ]] || return 0
   id=$(jq -r '.id // empty' "$TOOL_DIR/manifest.json" 2>/dev/null)
-  [[ -n $id && $TOOL_DIR == "$plugins_dir/$id" ]] || return 0
   [[ -d $TOOL_DIR/.git ]] || return 0
 
-  exec 9>"$lock"
+  lock=$(tool_lock_dir "$STATE_DIR") || return 1
+  exec 9>"$lock/omarchy-tool-update.lock"
   flock -n 9 || return 0
 
   git -C "$TOOL_DIR" fetch -q origin 2>/dev/null || return 0
@@ -380,7 +439,10 @@ cmd_self_update() {
 cmd_apply() {
   local name fn status=0
   install_uninstaller
-  menu_entry_apply
+  rm -f -- "$STATE_DIR/"{compose-edit,compose-shares,udev-webhid,usb-live,exe-icons}.sh \
+    "$STATE_DIR/exe-thumbnailer" "$STATE_DIR/exe-proton/package.sh"
+  install_app_entry
+  menu_entry_remove
   hotkeys_sync
   for name in $(module_names); do
     fn=$(module_fn "$name" apply)
@@ -396,27 +458,73 @@ cmd_apply() {
   return "$status"
 }
 
+cmd_install() {
+  install_uninstaller
+  install_app_entry
+  if [[ $(platform_install) == plugin ]]; then
+    shell_app_entry "$SHELL_JSON" install "$(jq -r .id "$TOOL_DIR/manifest.json")"
+  fi
+  menu_entry_remove
+}
+
+cmd_session() {
+  local launcher="$TOOL_DIR/bin/omarchy-tool" runtime request pid previous_pid=''
+  runtime=$(tool_lock_dir "$STATE_DIR") || return 1
+  # If the plugin and system package coexist, one worker owns the session.
+  # Keep waiting so the remaining installation takes over if that one exits.
+  exec 7>"$runtime/omarchy-tool-session.lock"
+  flock 7
+  [[ -x $launcher ]] || return 0
+  "$launcher" apply 7>&- || :
+  request="$USB_WINDOWS_FOLDER/.devolver-usb"
+  while [[ -x $launcher ]]; do
+    if usb_windows_available && usb_windows_enabled; then
+      if [[ -e $request ]]; then
+        "$launcher" usb-windows check-request 7>&- || :
+      fi
+      pid=$(usb_windows_vm_pid) || pid=''
+      if [[ -n $pid && $pid != "$previous_pid" ]]; then
+        # One automatic attempt per VM run, including when authorization fails.
+        previous_pid=$pid
+        "$launcher" usb-windows sync-live 7>&- || :
+      elif [[ -z $pid ]]; then
+        previous_pid=''
+      fi
+    else
+      previous_pid=''
+    fi
+    sleep 2 7>&-
+  done
+}
+
 main() {
-  local command=${1:-}
+  local command=${1:-} runtime
   [[ $# -gt 0 ]] && shift
 
-  # Changes run one at a time: the panel applies at shell start on every
-  # monitor, and a password prompt must never show twice. Later runs then
-  # find nothing left to do.
+  # Serialize changes across the UI, services and CLI to avoid racing config
+  # writes or showing two password prompts.
   case "$command:${1:-}" in
-    status:* | modules:* | version:* | --version:* | :* | help:* | -h:* | --help:* | self-update:* | uninstall:*) ;;
+    status:* | modules:* | version:* | --version:* | :* | help:* | -h:* | --help:* | self-update:* | uninstall:* | session:* | integrations:*) ;;
     # Their pages read these while a long save or clean holds the lock.
     exe-proton:saves-list | exe-proton:saves-preview | cleanup:list) ;;
     *)
-      exec 8>"${XDG_RUNTIME_DIR:-/tmp}/omarchy-tool.lock"
+      runtime=$(tool_lock_dir "$STATE_DIR")
+      exec 8>"$runtime/omarchy-tool.lock"
       flock 8
       ;;
   esac
 
   case $command in
     status) cmd_status ;;
+    install) cmd_install ;;
     apply) cmd_apply ;;
-    uninstall) bash "$TOOL_DIR/bin/uninstall.sh" ;;
+    session) cmd_session ;;
+    uninstall) bash "$TOOL_DIR/bin/uninstall.sh" --from-tree "$TOOL_DIR" ;;
+    system-helpers)
+      [[ ${1:-} == reinstall && $# == 1 ]] || fail 'usage: omarchy-tool system-helpers reinstall'
+      system_run reinstall || fail 'No se pudieron reinstalar los ayudantes protegidos.'
+      ;;
+    integrations) install_app_entry && menu_entry_remove && hotkeys_sync ;;
     self-update) cmd_self_update ;;
     modules) module_names ;;
     version | --version) echo "$TOOL_VERSION" ;;
@@ -430,6 +538,10 @@ main() {
       shift
       fn=$(module_fn "$command" "$action")
       has_fn "$fn" || fail "$(tool_text 'unknown action for %1: %2' "$command" "$action")"
+      # Switching off and cleaning up still work, e.g. after the VM is gone.
+      if [[ $action != disable && $action != off ]] && ! module_available "$command"; then
+        fail "$(tool_text '%1 no está disponible en este sistema' "$command")"
+      fi
       case $action in
         enable|disable|on|off)
           OPERATION_MODULE=$command
