@@ -2,12 +2,11 @@
 
 [English](README.md) · **Español**
 
-Plugin para [Omarchy](https://omarchy.org/) con utilidades del sistema que se
-activan y desactivan con un interruptor. Añade una entrada de aplicación que
+Plugin para [Omarchy](https://omarchy.org/) con utilidades del sistema. Añade una entrada de aplicación que
 abre una ventana con un módulo por función. La ventana usa los componentes y
 colores del tema de Omarchy, así que cambia junto con el tema.
 
-Cada interruptor muestra el cambio en curso y avisa al empezar, terminar o
+Los botones Instalar y Desinstalar muestran el cambio en curso y avisan al empezar, terminar o
 fallar. La vista de discos distingue la instalación terminada de la vista ya
 cargada: si Archivos estaba abierto, indica que hay que cerrarlo y volver a
 abrirlo. Las sincronizaciones automáticas al arrancar no generan avisos.
@@ -18,8 +17,7 @@ El panel, sus módulos, estados y avisos siguen automáticamente el idioma del s
 
 - Omarchy con el sistema de plugins de Quickshell (`omarchy plugin`), o Arch
   Linux puro con Hyprland (no hay soporte para otros compositores). Sin Omarchy
-  se oculta lo que solo existe allí: los módulos de **Windows**, **Plugins** y
-  las entradas del menú de Omarchy.
+  se ocultan **Plugins** y las entradas del menú de Omarchy.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) y `udev`, incluidos en
   Omarchy; en Arch puro los declara el paquete. Sin Omarchy, para pedir la
   contraseña hace falta un agente de polkit como `hyprpolkitagent`, arrancado
@@ -27,9 +25,8 @@ El panel, sus módulos, estados y avisos siguen automáticamente el idioma del s
 - **Abrir .exe con Proton** necesita el repositorio `multilib` habilitado. Instala
   `umu-launcher` si falta y usa `xdg-mime`, `notify-send` y la sesión de usuario
   de systemd. Nunca modifica `pacman.conf`.
-- Los módulos de **Windows** necesitan la VM de Windows de Omarchy
-  (`omarchy-windows-vm`, basada en `dockurr/windows` bajo Docker), instalada
-  desde el menú de Omarchy.
+- En Omarchy, los módulos de **Windows** usan la VM instalada desde su menú.
+  En Arch puro, instálala desde **Windows › Máquina virtual de Windows**.
 - Los cambios en archivos de root piden contraseña con `pkexec`. La primera
   acción que la necesita instala los ayudantes de root en
   `/usr/local/lib/omarchy-tool`. El paquete de Arch los instala desde su árbol
@@ -60,11 +57,11 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-El paquete se distribuye desde este repositorio. Si la etiqueta `v0.0.44`
+El paquete se distribuye desde este repositorio. Si la etiqueta `v0.0.45`
 está disponible, compila e instala desde ella con estos comandos.
 
 ```bash
-git clone --branch v0.0.44 https://github.com/gsus67/omarchy-tool.git
+git clone --branch v0.0.45 https://github.com/gsus67/omarchy-tool.git
 cd omarchy-tool/packaging
 bash build.sh -si
 ```
@@ -175,7 +172,7 @@ gestionados por umu:
 
 ### Discos en mosaicos (Extras)
 
-Un interruptor para abrir Archivos en **Este equipo**, con los discos en mosaicos,
+Instala esta función para abrir Archivos en **Este equipo**, con los discos en mosaicos,
 barra de ocupación y espacio libre y total. Al abrir un disco navegas normalmente
 en Nautilus; las carpetas abiertas por su ruta mantienen su destino.
 
@@ -187,9 +184,67 @@ retiran la extensión y el acceso añadido, conservando marcadores y cambios del
 usuario. La integración depende de estructuras internas de Nautilus; detalles,
 huella y pruebas en [Discos en mosaicos](docs/DISK_TILES.md).
 
+### Máquina virtual de Windows en Arch puro
+
+Abre **Windows › Máquina virtual de Windows**, elige RAM, núcleos y tamaño de
+disco y pulsa **Instalar**. Necesitas un equipo x86-64 con KVM y `/dev/net/tun`.
+El panel muestra el espacio libre y reserva 10 GiB más para la descarga.
+El disco de la VM se guarda en `/var/lib/omarchy-tool/windows/storage`. El paquete
+instala `docker`, `docker-compose`, `nftables` y `freerdp` si faltan, con autorización de
+polkit. Las acciones de Docker usan `pkexec`. Si existe una instalación de
+Windows de Omarchy, se rechaza la instalación.
+
+Abre la consola local en el navegador y completa la instalación de Windows.
+Crea tu cuenta y contraseña dentro de la VM. Si el instalador no
+detecta el disco o la red, busca `$WinPEDriver$\vioscsi` o `$WinPEDriver$\NetKVM`
+en la unidad de instalación auxiliar y carga el controlador correspondiente.
+Activa **Escritorio remoto** con autenticación a nivel de red (NLA) en Windows 11
+Pro. Conéctate desde el panel o ejecuta `omarchy-tool windows-vm rdp USUARIO` en un
+terminal. Con Secret Service activo y `secret-tool` (de `libsecret`), la
+herramienta guarda la contraseña de RDP en el llavero tras una sesión correcta.
+Si no hay llavero, escríbela en cada conexión. La instalación y RDP evitan
+guardar la contraseña de Windows en Compose, los argumentos de comandos o los
+archivos de estado de Omarchy Tool.
+
+La consola en `127.0.0.1:8006` usa una regla de nftables que solo permite el
+UID de Linux del propietario de la VM y el de root. La regla cubre también el
+acceso directo a noVNC y a VNC en el puente Docker de la VM, por IPv4 e IPv6.
+Una unidad de systemd carga la regla al arrancar el equipo. El reinicio
+automático de Docker está desactivado y el contenedor se niega a iniciar
+Windows si la regla aún no se ha cargado en el arranque actual. Al abrir una
+VM anterior desde Omarchy Tool, se recrean su contenedor y su puente con esta
+protección y se conservan el disco y los archivos compartidos. La regla reserva
+el puerto TCP local 8006 mientras la VM esté instalada. Otras cuentas locales
+pueden acceder a RDP en el puerto 3389 TCP y UDP, donde se exigen credenciales
+de Windows. La protección confía en los programas del propietario y los
+administradores con acceso a root o Docker. Los administradores deben conservar
+la tabla nftables de la VM al recargar el cortafuegos. Al desinstalar la VM se
+retiran su tabla y su unidad de arranque.
+Las instalaciones anteriores requieren `nftables` antes de la migración.
+
+La carpeta Shared de la VM es un directorio privado de tu cuenta. La instalación
+crea un enlace `~/Windows` si la ruta está libre y respeta un archivo o
+directorio que ya exista. En la VM, abre `\\host.lan\Data` en el Explorador de
+archivos. Dockur publica la carpeta mediante SMB para invitados en la red privada
+de la VM. Windows puede bloquear este acceso por defecto. Si necesitas la carpeta,
+habilita el acceso para invitados solo dentro de esta VM. [Ajustes y riesgos de SMB para invitados según Microsoft](https://learn.microsoft.com/es-es/windows-server/storage/file-server/enable-insecure-guest-logons-smb2-and-smb3)
+
+Después de instalar aparecen **Discos en Windows** y **Periféricos en Windows**.
+Usa el panel para devolver periféricos USB a Linux.
+
+**Desinstalar** en la página de la VM la apaga y permite conservar el disco o
+confirmar su borrado. En ambos casos se conservan los archivos compartidos.
+En un terminal usa `omarchy-tool windows-vm remove --keep-data` o elige
+explícitamente `--delete-data`. Al desinstalar Omarchy Tool también se retira
+la VM y se conserva el disco por defecto fuera del terminal. Usa
+`omarchy-tool uninstall --delete-vm-data` para borrarlo explícitamente.
+Los paquetes se mantienen por defecto. Una vez retirada la VM, el comando
+`omarchy-tool windows-vm packages-remove --owned` quita solo los paquetes de
+la VM que instaló Omarchy Tool.
+
 ### Discos en Windows
 
-Comparte discos con la VM de Windows de Omarchy igual que Omarchy
+Comparte discos con la VM de Windows igual que Omarchy
 comparte `~/Windows`: como carpetas de red en `\\host.lan` (`Data2` y `Data3`,
 junto a la `Data` de Omarchy). En Windows les puedes poner letra con *Conectar
 unidad de red*. Marca un disco montado directamente en `/mnt`, `/media` o
@@ -199,6 +254,11 @@ compartida. La ruta debe ser un directorio real con padres de root sin escritura
 para el grupo ni para otros usuarios. Se admiten espacios y caracteres
 imprimibles UTF-8. Se rechazan comillas dobles, barras invertidas, dos puntos,
 comas, almohadillas, signos de dólar y caracteres de control.
+
+Si Omarchy Tool gestiona la VM en Arch sin Omarchy, cada carpeta compartida
+extra debe contener al menos un archivo o directorio antes de arrancar Windows.
+Si un disco está vacío, añade un archivo desde Linux o desmárcalo en
+**Discos en Windows**.
 
 Si la VM conserva carpetas inseguras de una versión anterior, Omarchy Tool
 avisa al iniciar sesión y pide tu contraseña para retirarlas. Las entradas
@@ -237,13 +297,13 @@ instalar en ellas.
 
 ### Periféricos en Windows
 
-Pasa dispositivos USB a la VM de Windows de Omarchy para usar apps que solo
+Pasa dispositivos USB a la VM de Windows para usar apps que solo
 existen en Windows (por ejemplo **Glorious CORE** con un ratón Glorious Model
 O 2). Windows los ve como si estuvieran enchufados a él; **mientras estén en
 Windows, Linux no los tiene** (un USB solo puede estar en un sistema a la vez).
 Máximo 4 dispositivos.
 
-- **El interruptor de la función** prepara Windows: la VM recibe acceso a los
+- **Instalar** prepara Windows: la VM recibe acceso a los
   USB (`/dev/bus/usb` en `devices`, como documenta `dockurr/windows`), escrito
   por el mismo `bin/compose-edit.sh` que los discos con `pkexec`. Se nota la
   próxima vez que abras Windows.
@@ -281,15 +341,14 @@ desactivar la función o quitar el plugin, la regla se borra y el acceso ya dado
 se retira al momento.
 
 Ojo: con acceso, cualquier programa de tu sesión puede hablar con ese
-dispositivo (en un teclado, también leer lo que escribes). Marca solo lo que
-vayas a configurar y desmárcalo al terminar si quieres.
+dispositivo (en un teclado, también leer lo que escribes). Añade los dispositivos
+que quieras configurar y retira el acceso al terminar.
 
 ### Extras
 
-**Omarchy › Extras** abre una página con nombre e interruptor por submódulo,
-con las mismas filas que la lista principal. Pulsa el nombre para abrir su
-página; su flecha vuelve a Extras, y la de Extras vuelve a la lista principal.
-Extras no tiene interruptor. Los ids y la configuración guardada se conservan.
+Abre **Omarchy › Extras** o **Sistema › Extras** para acceder a los submódulos.
+Usa **Instalar** o **Desinstalar** en las funciones que añaden componentes al
+sistema. Pulsa un nombre para abrir su página. La flecha vuelve a Extras.
 
 ### Iconos de .exe
 

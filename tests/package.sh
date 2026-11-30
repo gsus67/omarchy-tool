@@ -107,11 +107,15 @@ check "package: PKGBUILD version follows the manifest" \
   '[[ -n $pkgbuild_ver && $pkgbuild_ver == $(jq -r .version "$repo/manifest.json") ]]'
 check "package: PKGBUILD declares what the tool needs" \
   'bash -c '\''source "$1" && [[ $arch == any && " ${depends[*]} " == *" quickshell "* && " ${depends[*]} " == *" jq "* && " ${depends[*]} " == *" polkit "* && " ${depends[*]} " == *" hyprland "* && " ${optdepends[*]} " == *"hyprpolkitagent"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
+check "package: ships Windows VM helpers, page and optional packages" \
+  '[[ -f $pkgshare/bin/windows-vm.sh && -f $pkgshare/modules/WindowsVm.qml ]] && bash -c '\''source "$1" && [[ "${optdepends[*]}" == *"docker:"* && "${optdepends[*]}" == *"docker-compose:"* && "${optdepends[*]}" == *"freerdp:"* && "${optdepends[*]}" == *"libsecret:"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: packaging files parse" \
   'bash -n "$repo/packaging/PKGBUILD" && bash -n "$repo/packaging/omarchy-tool.install" && bash -n "$repo/packaging/build.sh" && bash -n "$repo/packaging/stage.sh"'
 for readme in README.md README.es.md; do
   check "docs: $readme explains the PKGBUILD install and the window shortcut" \
     "grep -q 'packaging/PKGBUILD' \"\$repo/$readme\" && grep -q 'omarchy-tool-app toggle' \"\$repo/$readme\" && grep -q 'omarchy-tool uninstall' \"\$repo/$readme\""
+  check "docs: $readme clones the package version" \
+    'grep -Fq -- "\`v$pkgbuild_ver\`" "$repo/$readme" && grep -Fxq -- "git clone --branch v$pkgbuild_ver https://github.com/gsus67/omarchy-tool.git" "$repo/$readme"'
 done
 check "docs: the manifest describes both systems" \
   'jq -e ".description | test(\"Arch Linux \\\\(Hyprland\\\\)\")" "$repo/manifest.json" >/dev/null'

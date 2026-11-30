@@ -2,13 +2,13 @@
 
 **English** · [Español](README.es.md)
 
-A plugin for [Omarchy](https://omarchy.org/) with system utilities you turn on
-and off with a switch. It adds an application launcher that opens a window with
+A plugin for [Omarchy](https://omarchy.org/) with system utilities. It adds an
+application launcher that opens a window with
 one module per feature. The window uses Omarchy's theme components and colors,
 so it changes with your theme.
 
-Switches show work in progress and notify when a change starts, finishes or
-fails. Disk tiles distinguishes installed files from a loaded view: if Files
+Install and Uninstall buttons show work in progress and notify when a change
+starts, finishes or fails. Disk tiles distinguishes installed files from a loaded view: if Files
 was already running, it asks you to close and reopen it. Automatic startup
 sync does not generate notifications.
 
@@ -24,8 +24,7 @@ paths stay the same so existing shortcuts keep working.
 
 - Omarchy with the Quickshell shell plugin system (`omarchy plugin`), or plain
   Arch Linux with Hyprland (other compositors are not supported). Without
-  Omarchy, what only exists there is hidden: the **Windows** modules,
-  **Plugins**, and Omarchy's menu entries.
+  Omarchy, **Plugins** and Omarchy's menu entries are hidden.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) and `udev`, all part of
   a standard Omarchy install; the package declares them on plain Arch. Without
   Omarchy, password prompts need a polkit agent such as `hyprpolkitagent`,
@@ -34,9 +33,8 @@ paths stay the same so existing shortcuts keep working.
 - **Open .exe with Proton** needs the `multilib` repository enabled. It installs
   `umu-launcher` if missing and uses `xdg-mime`, `notify-send` and the systemd
   user session. It never edits `pacman.conf`.
-- The **Windows** modules need Omarchy's Windows VM (`omarchy-windows-vm`,
-  based on the `dockurr/windows` image under Docker), already installed from
-  the Omarchy menu.
+- On Omarchy, the **Windows** modules use the VM installed from the Omarchy
+  menu. On plain Arch, install it from **Windows › Windows VM**.
 - Actions that change files owned by root ask for your password through
   `pkexec`. The first action that needs a password installs the root-owned
   helpers in `/usr/local/lib/omarchy-tool`. The Arch package bootstraps them
@@ -69,11 +67,11 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-The package is distributed through this repository. If the `v0.0.44` tag is
+The package is distributed through this repository. If the `v0.0.45` tag is
 available, build and install from it as follows.
 
 ```bash
-git clone --branch v0.0.44 https://github.com/gsus67/omarchy-tool.git
+git clone --branch v0.0.45 https://github.com/gsus67/omarchy-tool.git
 cd omarchy-tool/packaging
 bash build.sh -si
 ```
@@ -184,7 +182,7 @@ runtimes/caches:
 
 ### Disk tiles (Extras)
 
-A switch to open Files on **This PC**, with disk cards, usage bars and free/total
+Install this feature to open Files on **This PC**, with disk cards, usage bars and free/total
 space. Opening a drive navigates normally in Nautilus; explicit folder launches
 keep their destination.
 
@@ -196,9 +194,63 @@ the added bookmark, preserving existing bookmarks and user edits. The view uses
 internal Nautilus structures; see [Disk tiles](docs/DISK_TILES.md) for compatibility,
 footprint and tests.
 
+### Windows VM on plain Arch
+
+Open **Windows › Windows VM**, choose RAM, CPU cores and disk size, and click
+**Install**. It requires an x86-64 host with KVM and `/dev/net/tun`. The panel
+shows free space and reserves another 10 GiB for the download. The VM disk is
+stored under `/var/lib/omarchy-tool/windows/storage`. The package installs
+missing `docker`, `docker-compose`, `nftables` and `freerdp` with polkit authorization.
+Docker actions use `pkexec`. An existing Omarchy Windows setup blocks installation.
+
+Open the local browser console and complete Windows Setup there. Create your
+Windows account and password in the guest. If Setup cannot find the disk
+or network, browse the auxiliary setup drive for `$WinPEDriver$\vioscsi` or
+`$WinPEDriver$\NetKVM` and load the corresponding driver. Enable **Remote Desktop**
+with Network Level Authentication (NLA) in Windows 11 Pro. Connect from the panel
+or run `omarchy-tool windows-vm rdp USER` in a terminal. With a running Secret
+Service and `secret-tool` (from `libsecret`), the tool saves the RDP password in
+the keyring after a successful session. With no keyring, enter it each time.
+Setup and RDP never put the Windows password in Compose, command arguments or
+Omarchy Tool's state files.
+
+The console at `127.0.0.1:8006` uses an nftables rule to allow only the VM
+owner's Linux UID and root. The rule also covers direct access to noVNC and raw
+VNC on the VM's Docker bridge, for IPv4 and IPv6. A systemd unit loads the
+rule at boot. Docker's automatic restart is disabled, and the container
+refuses to start Windows if the rule has not been loaded for the current boot.
+Opening an older VM through Omarchy Tool recreates its container and bridge
+with this protection while preserving the disk and shares. The rule reserves
+local TCP port 8006 while the VM is installed. RDP on TCP and UDP port 3389
+remains reachable by other local accounts and requires Windows credentials.
+An older installation needs `nftables` installed before this migration.
+The protection trusts programs running as the owner and administrators with
+root or Docker access. Administrators must preserve the VM's nftables table
+when reloading their firewall. The VM's uninstall removes its table and boot unit.
+
+The VM's Shared folder is a private directory for your account. The setup
+creates a `~/Windows` symlink when the path is free. It keeps an existing file
+or directory at that path. In the guest, open `\\host.lan\Data` in File Explorer.
+Dockur serves this share using guest SMB on the VM's private network. Windows
+may block guest shares by default. Enable guest access only inside this VM if
+you need the share. [Microsoft's guest SMB settings and risks](https://learn.microsoft.com/en-us/windows-server/storage/file-server/enable-insecure-guest-logons-smb2-and-smb3)
+
+**Disks in Windows** and **Devices in Windows** appear after installation. Use
+the panel to return USB devices to Linux.
+
+**Uninstall** in the VM page stops the VM and lets you keep or confirm deletion
+of its disk. The shared files are kept either way. In a terminal use
+`omarchy-tool windows-vm remove --keep-data` or explicitly choose
+`--delete-data`. Uninstalling Omarchy Tool also removes the VM registration
+and keeps the disk by default outside a terminal. Use
+`omarchy-tool uninstall --delete-vm-data` to explicitly delete it.
+Packages are kept by default. After removing the VM, run
+`omarchy-tool windows-vm packages-remove --owned` to remove only the VM packages
+that Omarchy Tool installed.
+
 ### Disks in Windows
 
-Shares disks with Omarchy's Windows VM the same way Omarchy shares `~/Windows`:
+Shares disks with the Windows VM the same way Omarchy shares `~/Windows`:
 as network folders on `\\host.lan` (`Data2` and `Data3`, next to Omarchy's
 `Data`). Select a disk mounted directly under `/mnt`, `/media` or
 `/run/media/<user>`, or enter your whole home directory under `/home`.
@@ -206,6 +258,10 @@ Windows can modify the contents of a shared home. Share paths must be real
 directories with root-owned parents that group members and other users cannot
 write to. Spaces and printable UTF-8 are allowed. Quotes, backslashes, colons,
 commas, hashes, dollar signs and control characters are rejected.
+
+When Omarchy Tool manages the VM on plain Arch, each extra shared folder must
+contain at least one file or directory before starting Windows. If a disk is
+empty, add a file on Linux or unshare it in **Disks in Windows**.
 
 If your VM still has unsafe shares from an older version, Omarchy Tool
 announces their removal at login and asks for your password. The saved entries
@@ -244,13 +300,13 @@ install onto them.
 
 ### Devices in Windows
 
-Passes USB devices to Omarchy's Windows VM so you can use apps that only exist
+Passes USB devices to the Windows VM so you can use apps that only exist
 on Windows (for example **Glorious CORE** for a Glorious Model O 2 mouse).
 Windows sees them as if they were plugged into it; **while a device is in
 Windows, Linux does not have it** (a USB device can only be in one system at a
 time). Up to 4 devices.
 
-- **The feature switch** prepares Windows: the VM gets access to USB
+- **Install** prepares Windows: the VM gets access to USB
   (`/dev/bus/usb` under `devices`, as documented by `dockurr/windows`), written
   by the same `bin/compose-edit.sh` as the disks, through `pkexec`. It takes
   effect the next time you open Windows.
@@ -288,15 +344,14 @@ the feature off or remove the plugin, the rule is deleted and the access already
 granted is revoked immediately.
 
 Note: with access, any program in your session can talk to that device (for a
-keyboard, that includes reading what you type). Tick only what you are going to
-configure, and untick it afterwards if you like.
+keyboard, that includes reading what you type). Add the devices you want to
+configure and remove access when you finish.
 
 ### Extras
 
-**Omarchy › Extras** opens a page with a name and switch for each sub-module,
-using the same rows as the main list. Click a name to open its page; its back
-arrow returns to Extras, and Extras' back arrow returns to the main list.
-Extras itself has no switch. Module ids and saved settings stay the same.
+Open **Omarchy › Extras** or **System › Extras** to access the sub-modules.
+Use **Install** or **Uninstall** on features that add system components. Click
+a name to open its page. Its back arrow returns to Extras.
 
 ### .exe icons
 

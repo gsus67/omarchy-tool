@@ -9,6 +9,7 @@
 
 removed_plugin=${1:-}
 source_tree=''
+vm_choice=${3:-}
 if [[ $removed_plugin == --from-tree ]]; then
   source_tree=${2:?expected the installation tree}
   removed_plugin=''
@@ -21,6 +22,7 @@ state_dir="${OMARCHY_TOOL_STATE_DIR:-$data_home/omarchy-tool}"
 config_dir="${OMARCHY_TOOL_CONFIG_DIR:-$config_home/omarchy-tool}"
 desktop="${OMARCHY_TOOL_APPLICATIONS_DIR:-$data_home/applications}/windows-vm.desktop"
 app_desktop="${OMARCHY_TOOL_APPLICATIONS_DIR:-$data_home/applications}/omarchy-tool.desktop"
+vm_desktop="${app_desktop%/*}/omarchy-tool-windows.desktop"
 menu="${OMARCHY_TOOL_MENU_FILE:-$config_home/omarchy/extensions/omarchy-menu.jsonc}"
 shell_json="${OMARCHY_TOOL_SHELL_JSON:-$config_home/omarchy/shell.json}"
 helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
@@ -34,6 +36,9 @@ source "$helper_dir/system-trust.sh"
 source "$helper_dir/system-helpers.sh"
 # shellcheck source=/dev/null
 source "$helper_dir/shell-integration.sh"
+# shellcheck source=/dev/null
+source "$helper_dir/windows-vm-paths.sh"
+windows_vm_paths
 
 runtime=$(tool_lock_dir "$state_dir") || exit 1
 exec 8>"$runtime/omarchy-tool.lock"
@@ -89,6 +94,21 @@ sys=$(system_directory) || exit 1
 webhid_rules="${OMARCHY_TOOL_UDEV_RULES:-/etc/udev/rules.d/70-omarchy-tool-webhid.rules}"
 exe_bin="${OMARCHY_TOOL_EXE_BIN_DIR:-/usr/local/bin}/omarchy-tool-exe-thumbnailer"
 flags=()
+own_vm=false
+if [[ -r $WINDOWS_VM_DIR/owner && $(<"$WINDOWS_VM_DIR/owner") == "$EUID" ]]; then
+  own_vm=true
+  if windows_vm_exists "$WINDOWS_VM_COMPOSE" || [[ -d $WINDOWS_VM_DIR/storage && -e $sys ]]; then
+    if [[ -z $vm_choice && -t 0 ]]; then
+      printf '%s [y/N] ' "$(tool_text '¿Borrar el disco de la VM? Se conservará la carpeta compartida.')" >&2
+      read -r answer || exit 1
+      case $answer in y|Y|s|S) vm_choice=--delete-vm-data ;; esac
+    fi
+    case $vm_choice in
+      --delete-vm-data) flags+=(--vm-delete-data) ;;
+      *) flags+=(--vm-keep-data) ;;
+    esac
+  fi
+fi
 if system_package_owned "$state_dir/exe-icons.icoutils-installed"; then flags+=(--owned-icoutils); fi
 if system_package_owned "$state_dir/exe-proton/umu-installed"; then flags+=(--owned-umu); fi
 if [[ -e $sys || -L $sys || -f $state_dir/compose.applied || -f $state_dir/windows-disks.applied ||
@@ -97,6 +117,18 @@ if [[ -e $sys || -L $sys || -f $state_dir/compose.applied || -f $state_dir/windo
   rm -f -- "$state_dir/compose.applied" "$state_dir/windows-disks.applied" \
     "$state_dir/exe-icons.icoutils-installed" "$state_dir/exe-proton/umu-installed" || exit 1
 fi
+
+if [[ $own_vm == true || -f $vm_desktop ]]; then
+  own_vm=true
+  windows_vm_clear_certificate || exit 1
+fi
+if [[ $own_vm == true || -f $state_dir/windows-vm.secret-stored ]]; then
+  if ! windows_vm_clear_secret "$state_dir"; then
+    printf '%s\n' "$(tool_text 'Desbloquea el llavero y vuelve a desinstalar para borrar la contraseña.')" >&2
+    exit 1
+  fi
+fi
+if [[ $own_vm == true ]]; then rm -f -- "$vm_desktop" || exit 1; fi
 
 # The cached Proton cleanup may predate the protected helpers. Remove its
 # ownership marker before invoking its user-session cleanup.
@@ -113,15 +145,21 @@ fi
 
 # ~/Windows/Omarchy Tool: keep only Discos › "Quitar discos" while Windows still
 # has letters from "Activar discos" (it deletes itself once run); drop the rest.
-windows_root="${OMARCHY_TOOL_WINDOWS_SHARED:-$HOME/Windows}/Omarchy Tool"
-for windows_folder in "$windows_root/Discos" "$windows_root"; do
-  [[ -d $windows_folder ]] || continue
-  rm -f -- "$windows_folder/.plugin-activo" "$windows_folder/Activar discos.cmd" "$windows_folder/discos.txt"
-  [[ -e $windows_folder/.letras-puestas ]] || rm -f -- "$windows_folder/omarchy-tool.ps1" "$windows_folder/Quitar discos.cmd"
-done
-rm -rf -- "$windows_root/Periféricos"
-rm -f -- "$windows_root/Devolver periféricos a Linux.cmd" "$windows_root/.devolver-usb"
-rmdir -- "$windows_root/Discos" "$windows_root" 2>/dev/null || true
+# Keep the complete standalone share, including after its VM owner is gone.
+windows_share=$(windows_shared_path "$OMARCHY_COMPOSE")
+if [[ $own_vm == false ]] &&
+   windows_target=$(realpath -m -- "$windows_share") &&
+   [[ $windows_target != "$WINDOWS_VM_DIR" && $windows_target != "$WINDOWS_VM_DIR/"* ]]; then
+  windows_root="$windows_target/Omarchy Tool"
+  for windows_folder in "$windows_root/Discos" "$windows_root"; do
+    [[ -d $windows_folder ]] || continue
+    rm -f -- "$windows_folder/.plugin-activo" "$windows_folder/Activar discos.cmd" "$windows_folder/discos.txt"
+    [[ -e $windows_folder/.letras-puestas ]] || rm -f -- "$windows_folder/omarchy-tool.ps1" "$windows_folder/Quitar discos.cmd"
+  done
+  rm -rf -- "$windows_root/Periféricos"
+  rm -f -- "$windows_root/Devolver periféricos a Linux.cmd" "$windows_root/.devolver-usb"
+  rmdir -- "$windows_root/Discos" "$windows_root" 2>/dev/null || true
+fi
 
 # Older versions pointed the Windows app at our own launcher; hand it back.
 if [[ -f $desktop ]] && grep '^Exec=' "$desktop" | grep -qF -- "$state_dir/windows-vm-launch"; then

@@ -34,6 +34,8 @@ helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$helper_dir/localize.sh"
 # shellcheck source=bin/system-trust.sh
 source "$helper_dir/system-trust.sh"
+# shellcheck source=bin/windows-vm-paths.sh
+source "$helper_dir/windows-vm-paths.sh"
 # shellcheck source=bin/share-paths.sh
 source "$helper_dir/share-paths.sh"
 if ((EUID == 0)); then
@@ -45,15 +47,22 @@ fail() {
   exit 1
 }
 
-# Omarchy's path, kept as is: only reached with the VM installed, since the
-# modules that call this are unavailable without that compose.
-compose=/var/lib/omarchy/windows/docker-compose.yml
-# Tests run this unprivileged against a scratch compose.
-if ((EUID != 0)) && [[ -n ${OMARCHY_TOOL_COMPOSE:-} ]]; then
-  compose=$OMARCHY_TOOL_COMPOSE
+windows_vm_paths
+if windows_vm_exists "$WINDOWS_VM_COMPOSE"; then
+  vm_owner=$(windows_vm_trusted_owner) || fail 'Permisos inseguros en los archivos de la VM.'
+  if [[ $vm_owner != "${PKEXEC_UID:-$EUID}" ]]; then
+    (($# == 0)) && exit 0
+    fail 'Esta VM pertenece a otro usuario.'
+  fi
+fi
+compose=$(windows_compose_path) || fail 'Hay dos configuraciones de Windows. Desinstala una antes de continuar.'
+if [[ $compose == "$WINDOWS_VM_COMPOSE" ]] && windows_vm_exists "$compose"; then
+  [[ -f $compose ]] && system_trusted "$compose" &&
+    [[ $(stat -c %a -- "$compose") == 600 ]] ||
+    fail 'Permisos inseguros en los archivos de la VM.'
 fi
 
-share_row='^[[:space:]]*-[[:space:]]*"?[^[:space:]].*:/shared[23]"?[[:space:]]*$'
+share_row='^[[:space:]]*-[[:space:]]*"?[^[:space:]].*:/shared[23]"?[[:space:]]*$| # omarchy-tool share$'
 usb_row='# omarchy-tool[[:space:]]*$'
 usb_args_row='^[[:space:]]*ARGUMENTS:[[:space:]]*".*"[[:space:]]*$'
 usb_device=' -device usb-host,(id=omt[0-9a-f]+,)?vendorid=0x[0-9a-f]{4},productid=0x[0-9a-f]{4}'
@@ -122,7 +131,12 @@ fi
 share_rows=''
 index=2
 for folder in "${shares[@]+"${shares[@]}"}"; do
-  share_rows+="      - \"$folder:/shared$index\""$'\n'
+  if [[ $compose == "$WINDOWS_VM_COMPOSE" ]]; then
+    printf -v row '      - type: bind # omarchy-tool share\n        source: "%s" # omarchy-tool share\n        target: /shared%s # omarchy-tool share\n        bind: # omarchy-tool share\n          create_host_path: false # omarchy-tool share\n' "$folder" "$index"
+    share_rows+=$row
+  else
+    share_rows+="      - \"$folder:/shared$index\""$'\n'
+  fi
   index=$((index + 1))
 done
 share_rows=${share_rows%$'\n'}
@@ -136,6 +150,7 @@ done
 scratch=$(mktemp -d -- "${compose%/*}/.omarchy-tool.XXXXXX")
 trap 'rm -rf -- "$scratch"' EXIT
 tmp="$scratch/compose.yml"
+(umask 077; : >"$tmp")
 awk -v shares="$share_rows" -v usb_args="$usb_args" -v usb_bus="$usb_bus" \
   -v share="$share_row" -v usb="$usb_row" -v args="$usb_args_row" -v device="$usb_device" '
   # Ours from an earlier run: dropped, then written again below if wanted.

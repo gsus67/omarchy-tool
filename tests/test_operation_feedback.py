@@ -8,6 +8,40 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class ModuleControls(unittest.TestCase):
+    def test_install_buttons_are_used_only_for_installable_modules(self):
+        panel = (ROOT / "ToolPanel.qml").read_text()
+        installable = set(re.findall(r'\{ id: "([^"]+)"[^\n]*installable: true', panel))
+        self.assertEqual(installable, {
+            "windows-disks", "usb-windows", "web-devices", "disk-tiles",
+            "exe-icons", "exe-proton", "network-ip",
+        })
+        self.assertIn("visible: entry.switchable && !entry.installable", panel)
+        self.assertIn('parent.on ? "disable" : "enable"', panel)
+        self.assertIn('parent.on ? "Desinstalar" : "Instalar"', panel)
+        for label in ("Instalando…", "Aplicando…"):
+            self.assertIn(label, panel)
+
+    def test_disks_and_browser_devices_use_add_remove_buttons(self):
+        for filename, module in (("WindowsDisks.qml", "windows-disks"), ("WebDevices.qml", "web-devices")):
+            with self.subTest(module=module):
+                page = (ROOT / "modules" / filename).read_text()
+                self.assertIn("ActionRow {", page)
+                self.assertNotIn("Toggle {", page)
+                if module == "web-devices":
+                    self.assertIn('"web-devices", modelData.selected ? "remove" : "add"', page)
+                else:
+                    for action in ("add", "remove"):
+                        self.assertIn(f'"{module}", "{action}"', page)
+
+    def test_plugins_and_usb_devices_keep_their_switches(self):
+        for filename, action in (("Plugins.qml", "plugins"), ("UsbWindows.qml", "usb-windows")):
+            with self.subTest(page=filename):
+                page = (ROOT / "modules" / filename).read_text()
+                self.assertIn("Toggle {", page)
+                self.assertIn(f'"{action}"', page)
+
+
 def function(source, name):
     match = re.search(r"function " + name + r"\([^)]*\)\s*\{", source)
     start, depth = match.start(), 1
@@ -22,6 +56,35 @@ def function(source, name):
 
 @unittest.skipUnless(shutil.which("node"), "Node is required to execute QML JavaScript (installed in CI)")
 class OperationFeedback(unittest.TestCase):
+    def test_windows_vm_install_requires_space_for_disk_and_download(self):
+        page = (ROOT / "modules" / "WindowsVm.qml").read_text()
+        space = re.search(r"readonly property int spaceNeeded: ([^\n]+)", page).group(1)
+        install = re.search(r'enabled: ([^\n]+)\n\s*onClicked: root.run\(\["install"', page).group(1)
+        program = f"""
+const assert = require('node:assert/strict');
+const disk = {{text: '64'}};
+const status = {{kvm: true, retained: false, freeGiB: 73}};
+const root = {{status, busy: false, valid: true, get spaceNeeded() {{ return {space}; }}}};
+const enabled = () => {install};
+assert.equal(root.spaceNeeded, 74);
+assert.equal(enabled(), false);
+status.freeGiB = 74;
+assert.equal(enabled(), true);
+disk.text = '128';
+assert.equal(root.spaceNeeded, 138);
+assert.equal(enabled(), false);
+status.retained = true;
+status.freeGiB = 9;
+assert.equal(root.spaceNeeded, 10);
+assert.equal(enabled(), false);
+status.freeGiB = 10;
+assert.equal(enabled(), true);
+"""
+        result = subprocess.run(  # noqa: S603
+            [shutil.which("node"), "-e", program], capture_output=True, text=True, timeout=10
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_actual_panel_functions_wait_for_status_and_never_claim_false_success(self):
         source = (ROOT / "ToolPanel.qml").read_text()
         program = r'''
@@ -79,7 +142,10 @@ root.refreshPending=false;
 root.refresh();
 assert.equal(root.refreshPending,true,'an in-flight status must be refreshed again after the operation');
 '''
-        result = subprocess.run([shutil.which("node"), "-e", program], capture_output=True, text=True, timeout=10)
+        # Run repository QML code in Node without invoking a shell.
+        result = subprocess.run(  # noqa: S603
+            [shutil.which("node"), "-e", program], capture_output=True, text=True, timeout=10
+        )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

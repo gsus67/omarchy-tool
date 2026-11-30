@@ -227,3 +227,23 @@ echo 'ok: x8. console waits for migration and respects cancellation'
 cmp -s -- "$work/original.yml" "$compose"
 [[ ! -e $OMARCHY_TOOL_SYSTEM_DIR && ! -e $state ]]
 echo 'ok: x9. uninstall clears legacy shares and removes the protected helpers'
+
+# The standalone compose uses explicit bind sources without Docker's mkdir.
+mv -- "$compose" "$work/omarchy-saved"
+export OMARCHY_TOOL_VM_DIR="$work/standalone"
+mkdir -- "$OMARCHY_TOOL_VM_DIR"
+standalone="$OMARCHY_TOOL_VM_DIR/docker-compose.yml"
+cp -- "$work/original.yml" "$standalone"
+chmod 600 -- "$standalone"
+printf '%s\n' "$EUID" >"$OMARCHY_TOOL_VM_DIR/owner"
+writer --share "$space"
+grep -qFx "        source: \"$space\" # omarchy-tool share" "$standalone"
+grep -qFx '        target: /shared2 # omarchy-tool share' "$standalone"
+grep -qFx '          create_host_path: false # omarchy-tool share' "$standalone"
+if writer --share "$nested" 2>/dev/null; then exit 1; fi
+cp -- "$work/omarchy-saved" "$compose"
+if writer --share "$space" 2>/dev/null; then exit 1; fi
+rm -- "$compose"
+writer
+cmp -s -- "$work/original.yml" "$standalone"
+echo 'ok: x10. standalone binds are safe, removable and refused when both composes exist'

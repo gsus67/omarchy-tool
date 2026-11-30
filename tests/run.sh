@@ -687,6 +687,7 @@ check "unknown module fails" '! "$tool" nope status 2>/dev/null'
 check "unknown action fails" '! "$tool" windows-disks nope 2>/dev/null'
 
 check "protected system helpers" 'bash "$repo/tests/system-helpers.sh"'
+check "standalone Windows VM" 'bash "$repo/tests/windows-vm.sh"'
 check "stable Windows shares" 'bash "$repo/tests/windows-shares.sh"'
 
 # Plain Arch with Hyprland, without Omarchy.

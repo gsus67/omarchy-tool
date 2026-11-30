@@ -4,7 +4,7 @@
 set -euo pipefail
 if ((EUID == 0)); then
   export PATH=/usr/bin:/usr/sbin HOME=/root
-  unset CDPATH BASH_ENV ENV XDG_CONFIG_HOME DOCKER_CONFIG DOCKER_CONTEXT DOCKER_HOST
+  unset CDPATH BASH_ENV ENV XDG_CONFIG_HOME DOCKER_CONFIG DOCKER_CONTEXT DOCKER_HOST OMARCHY_TOOL_USB_CONTAINER
 fi
 
 root_fail() {
@@ -90,31 +90,65 @@ root_helper() {
   /usr/bin/bash "$sys/$helper" "$@"
 }
 
+root_localized_fail() {
+  # shellcheck source=bin/localize.sh
+  source "$sys/localize.sh"
+  root_fail "$(tool_text "$1")"
+}
+
+if [[ ${1:-} == --source-sha256 ]]; then
+  expected_source=${2:-}
+  actual_source=$(/usr/bin/sha256sum <"$sys/SOURCE")
+  if [[ ${actual_source%% *} != "$expected_source" ]]; then
+    root_localized_fail 'Los ayudantes protegidos cambiaron. Vuelve a intentar la operación.'
+  fi
+  if ! (cd -- "$sys" && tail -n +2 -- SOURCE | /usr/bin/sha256sum --check --strict --status); then
+    root_localized_fail 'Los ayudantes cambiaron sin cambiar de versión. Para reinstalarlos manualmente, ejecuta omarchy-tool system-helpers reinstall.'
+  fi
+  shift 2
+fi
+
 action=${1:-}
 (($#)) && shift
 case $action in
   compose-edit) helper=compose-edit.sh ;;
+  windows-vm) helper=windows-vm.sh ;;
   webhid) helper=udev-webhid.sh ;;
   usb-live) helper=usb-live.sh ;;
   exe-icons) helper=exe-icons.sh ;;
   proton-package) helper=exe-proton.sh ;;
   reinstall) (($# == 0)); exit ;;
   uninstall)
-    icons=() proton=false
+    icons=() proton=false vm_data="" keep_helpers=false
     for flag in "$@"; do
       case $flag in
         --owned-icoutils) icons=(--owned) ;;
         --owned-umu) proton=true ;;
+        --vm-keep-data) vm_data=--keep-data ;;
+        --vm-delete-data) vm_data=--delete-data ;;
         *) root_fail 'Invalid uninstall option.' ;;
       esac
     done
-    root_helper compose-edit.sh
+    # An uninstall from another desktop account must leave the VM's protected
+    # dispatcher in place so its owner can still manage it.
+    # shellcheck source=bin/windows-vm-paths.sh
+    source "$sys/windows-vm-paths.sh"
+    windows_vm_paths
+    if windows_vm_exists "$WINDOWS_VM_COMPOSE" || windows_vm_exists "$WINDOWS_VM_DIR/storage"; then
+      vm_owner=$(windows_vm_trusted_owner) || root_localized_fail 'Permisos inseguros en los archivos de la VM.'
+      if [[ $vm_owner != "${PKEXEC_UID:-$EUID}" ]]; then keep_helpers=true; fi
+    fi
+    if [[ -n $vm_data ]]; then
+      root_helper windows-vm.sh remove "$vm_data"
+    else
+      root_helper compose-edit.sh
+    fi
     root_helper udev-webhid.sh
     root_helper exe-icons.sh remove "${icons[@]}"
     if [[ $proton == true ]]; then
       root_helper exe-proton.sh remove --owned
     fi
-    rm -rf -- "$sys"
+    if [[ $keep_helpers == false ]]; then rm -rf -- "$sys"; fi
     exit
     ;;
   *) root_fail 'Invalid system helper action.' ;;

@@ -27,6 +27,7 @@ source "$TOOL_DIR/bin/privileged.sh"
 source "$TOOL_DIR/bin/system-trust.sh"
 source "$TOOL_DIR/bin/system-helpers.sh"
 source "$TOOL_DIR/bin/share-paths.sh"
+source "$TOOL_DIR/bin/windows-vm-paths.sh"
 TOOL_VERSION=$(jq -r '.version // "0.0.0"' "$TOOL_DIR/manifest.json" 2>/dev/null || echo "0.0.0")
 CONFIG_DIR="${OMARCHY_TOOL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-tool}"
 CONFIG_FILE="$CONFIG_DIR/config.json"
@@ -34,7 +35,11 @@ STATE_DIR="${OMARCHY_TOOL_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarch
 APPLICATIONS_DIR="${OMARCHY_TOOL_APPLICATIONS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}"
 APP_ENTRY="$APPLICATIONS_DIR/omarchy-tool.desktop"
 SHELL_JSON="${OMARCHY_TOOL_SHELL_JSON:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json}"
-COMPOSE_FILE="${OMARCHY_TOOL_COMPOSE:-/var/lib/omarchy/windows/docker-compose.yml}"
+windows_vm_paths
+COMPOSE_FILE=$(windows_compose_path) || COMPOSE_FILE=""
+if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]] && ! windows_vm_exists "$COMPOSE_FILE" && platform_omarchy; then
+  COMPOSE_FILE=$OMARCHY_COMPOSE
+fi
 HYPR_DIR="${OMARCHY_TOOL_HYPR_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}"
 MENU_FILE="${OMARCHY_TOOL_MENU_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/extensions/omarchy-menu.jsonc}"
 export TOOL_DIR CONFIG_DIR CONFIG_FILE STATE_DIR
@@ -184,6 +189,10 @@ compose_in_sync() {
 
 compose_sync() {
   local record line args=() desired problem
+  [[ -n $COMPOSE_FILE ]] || {
+    system_error 'Hay dos configuraciones de Windows. Desinstala una antes de continuar.'
+    return
+  }
   record=$(compose_record)
   mkdir -p -- "$STATE_DIR"
   problem=$(windows_disks_applied_problem)
@@ -209,7 +218,11 @@ compose_sync() {
   while IFS= read -r line; do
     [[ -n $line ]] && args+=("${line%% *}" "${line#* }")
   done <<<"$desired"
-  system_run compose-edit "${args[@]}" || return
+  if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+    system_feed compose-edit "${args[@]}" </dev/null || return
+  else
+    system_run compose-edit "${args[@]}" || return
+  fi
 
   if [[ -n $desired ]]; then
     { compose_mtime; printf '%s\n' "$desired"; } >"$record"
@@ -311,6 +324,7 @@ cmd_status() {
     | .modules |= with_entries(
       .value.summary = (
         if (.key == "windows-disks" or .key == "usb-windows") and (.value.vmInstalled | not) then t("Windows no está instalado")
+        elif .key == "windows-vm" then t(.value.summary)
         elif (.value.enabled | not) then t("Desactivado")
         elif .key == "windows-disks" then ([.value.disks[] | select(.shareable)] | length) as $count
           | counttext((if $count == 1 then "Comparte %1 disco" else "Comparte %1 discos" end); $count)
@@ -325,7 +339,7 @@ cmd_status() {
 # plugin remove` deletes the folder, this copy is what cleans up.
 install_uninstaller() {
   mkdir -p -- "$STATE_DIR"
-  install -m 0644 -- "$TOOL_DIR/bin/"{privileged,shell-integration,system-helpers,system-trust}.sh "$STATE_DIR/"
+  install -m 0644 -- "$TOOL_DIR/bin/"{privileged,shell-integration,system-helpers,system-trust,windows-vm-paths}.sh "$STATE_DIR/"
   install -m 0755 -- "$TOOL_DIR/bin/uninstall.sh" "$STATE_DIR/uninstall.sh"
   install_helper_i18n
 }
@@ -519,7 +533,11 @@ main() {
     install) cmd_install ;;
     apply) cmd_apply ;;
     session) cmd_session ;;
-    uninstall) bash "$TOOL_DIR/bin/uninstall.sh" --from-tree "$TOOL_DIR" ;;
+    uninstall)
+      (($# <= 1)) && [[ ${1:---keep-vm-data} == --keep-vm-data || ${1:-} == --delete-vm-data ]] ||
+        fail 'Confirma si quieres borrar el disco de la VM.'
+      bash "$TOOL_DIR/bin/uninstall.sh" --from-tree "$TOOL_DIR" "$@"
+      ;;
     system-helpers)
       [[ ${1:-} == reinstall && $# == 1 ]] || fail 'usage: omarchy-tool system-helpers reinstall'
       system_run reinstall || fail 'No se pudieron reinstalar los ayudantes protegidos.'
@@ -536,6 +554,12 @@ main() {
       grep -qxF -- "$command" <<<"$(module_names)" || fail "$(tool_text 'unknown command or module: %1' "$command")"
       [[ -n $action ]] || fail "$(tool_text 'missing action for module %1' "$command")"
       shift
+      if [[ $command == windows-vm ]]; then
+        case $action in
+          status|install|launch|console|stop|rdp|remove|packages-remove) ;;
+          *) fail "$(tool_text 'unknown action for %1: %2' "$command" "$action")" ;;
+        esac
+      fi
       fn=$(module_fn "$command" "$action")
       has_fn "$fn" || fail "$(tool_text 'unknown action for %1: %2' "$command" "$action")"
       # Switching off and cleaning up still work, e.g. after the VM is gone.

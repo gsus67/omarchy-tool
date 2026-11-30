@@ -3,8 +3,8 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Module: windows-disks page. The on/off switch lives on the panel's list;
-// here the user ticks up to two mounted disks or whole home folders. Each
+// Module: windows-disks page. The install button lives on the panel's list;
+// here the user adds up to two mounted disks or whole home folders. Each
 // one shows the \\host.lan share it becomes inside Windows.
 Column {
   id: root
@@ -98,7 +98,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.vmInstalled
-      ? root.t("Marca hasta 2 discos. En Windows salen en \\\\host.lan, junto a la carpeta Shared. Los cambios piden tu contraseña y se ven al volver a abrir Windows.")
+      ? root.t("Añade hasta 2 discos. En Windows salen en \\\\host.lan, junto a la carpeta Shared. Los cambios piden tu contraseña y se ven al volver a abrir Windows.")
       : root.t("Instala Windows desde el menú de Omarchy para usar esto.")
     color: Commons.Color.muted
     font.pixelSize: Style.font.bodySmall
@@ -128,36 +128,18 @@ Column {
   Repeater {
     model: root.rows
 
-    Item {
+    ActionRow {
       required property var modelData
       width: root.width
-      implicitHeight: toggle.implicitHeight
-      readonly property bool removable: modelData.selected && !modelData.shareable
-
-      Toggle {
-        id: toggle
-        width: parent.width - (removeButton.visible ? removeButton.width + root.spacing : 0)
-        label: modelData.name
-        description: modelData.detail
-        checked: modelData.selected && modelData.shareable
-        foreground: root.fg
-        enabled: modelData.shareable
-        opacity: root.active ? 1 : 0.6
-        onClicked: modelData.selected
-          ? root.run(["windows-disks", "remove", modelData.path])
-          : root.run(["windows-disks", "add", modelData.path].concat(modelData.label ? [modelData.label] : []))
-      }
-
-      Button {
-        id: removeButton
-        visible: parent.removable
-        anchors.right: parent.right
-        anchors.verticalCenter: parent.verticalCenter
-        text: root.t("Quitar")
-        bordered: true
-        foreground: root.fg
-        onClicked: root.run(["windows-disks", "remove", modelData.path])
-      }
+      label: modelData.name
+      description: modelData.detail
+      actionText: modelData.selected ? root.t("Quitar") : modelData.shareable ? root.t("Añadir") : ""
+      actionEnabled: !root.tool || !root.tool.busy
+      foreground: root.fg
+      opacity: root.active || modelData.selected ? 1 : 0.6
+      onClicked: modelData.selected
+        ? root.run(["windows-disks", "remove", modelData.path])
+        : root.run(["windows-disks", "add", modelData.path].concat(modelData.label ? [modelData.label] : []))
     }
   }
 

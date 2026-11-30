@@ -3,7 +3,7 @@
 # pkgver follows manifest.json's version; tests/package.sh checks they match.
 
 pkgname=omarchy-tool
-pkgver=0.0.44
+pkgver=0.0.45
 pkgrel=1
 pkgdesc='Switchable system tools for Omarchy and Arch Linux (Hyprland)'
 arch=(any)
@@ -21,6 +21,11 @@ optdepends=(
   'umu-launcher: exe-proton'
   'libnotify: notifications outside Omarchy'
   'xdg-utils: opening folders and links'
+  'docker: Windows VM'
+  'docker-compose: Windows VM'
+  'nftables: Windows VM console firewall'
+  'freerdp: Windows Remote Desktop'
+  'libsecret: Windows VM credential storage'
 )
 install=omarchy-tool.install
 

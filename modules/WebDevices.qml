@@ -3,9 +3,7 @@ import qs.Commons
 import qs.Commons as Commons
 import qs.Ui
 
-// Module: web-devices page. The on/off switch lives on the panel's list;
-// here the user ticks which connected USB devices the browser may talk to,
-// for web configurators like CORSAIR Web Hub.
+// Choose which USB devices web configurators like CORSAIR Web Hub may access.
 Column {
   id: root
 
@@ -71,12 +69,13 @@ Column {
   Repeater {
     model: root.rows
 
-    Toggle {
+    ActionRow {
       required property var modelData
       width: root.width
       label: modelData.name
       description: modelData.detail
-      checked: modelData.selected
+      actionText: root.t(modelData.selected ? "Quitar" : "Añadir")
+      actionEnabled: !root.tool || !root.tool.busy
       foreground: root.fg
       opacity: root.active ? 1 : 0.6
       onClicked: root.run(["web-devices", modelData.selected ? "remove" : "add", modelData.id])

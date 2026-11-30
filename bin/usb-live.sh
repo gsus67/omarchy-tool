@@ -26,13 +26,16 @@ fail() {
 }
 
 action=${1:-}
-[[ $action == attach || $action == detach ]] && (($# >= 2)) || fail "usage: usb-live.sh attach|detach VVVV:PPPP..."
+if [[ $action != attach && $action != detach ]] || (($# < 2)); then
+  fail "usage: usb-live.sh attach|detach VVVV:PPPP..."
+fi
 shift
 for id in "$@"; do
   [[ $id =~ ^[0-9a-f]{4}:[0-9a-f]{4}$ ]] || fail "$(tool_text 'refusing device id: %1' "$id")"
 done
 
-pid=$(docker inspect --format '{{.State.Pid}}' omarchy-windows 2>/dev/null) || fail "Windows no está abierto"
+container=${OMARCHY_TOOL_USB_CONTAINER:-omarchy-windows}
+pid=$(docker inspect --format '{{.State.Pid}}' "$container" 2>/dev/null) || fail "Windows no está abierto"
 [[ $pid =~ ^[1-9][0-9]*$ ]] || fail "Windows no está abierto"
 # QEMU listens on /run/shm/monitor.sock inside the container, where /run/shm
 # is usually a symlink to /dev/shm. Through /proc/<pid>/root an absolute
@@ -41,10 +44,14 @@ root="/proc/$pid/root"
 shm="$root/run/shm"
 if [[ -L $shm ]]; then
   target=$(readlink -- "$shm")
+  if [[ $container != omarchy-windows && $target != /dev/shm && $target != ../dev/shm ]]; then
+    fail "no se encontró el control de la VM"
+  fi
   [[ $target == /* ]] && shm="$root$target" || shm="$root/run/$target"
 fi
 socket="$shm/monitor.sock"
 [[ -S $socket ]] || fail "no se encontró el control de la VM"
+if [[ $container != omarchy-windows && -L $socket ]]; then fail "no se encontró el control de la VM"; fi
 
 monitor() {
   printf '%s\n' "$1" | timeout 10 socat -t 2 - "UNIX-CONNECT:$socket" | tr -d '\r'
