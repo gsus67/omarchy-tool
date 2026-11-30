@@ -222,7 +222,7 @@ elif ! grep -q 'PermissionError:' "$work/socket-probe.log" || [[ ${OMARCHY_TOOL_
 fi
 if "$qs_ipc_available"; then
 app_list_all=$(app_ipc env list)
-check "app on Omarchy lists every top-level module" \
+check "app on Omarchy uses the existing Windows modules" \
   '[[ $app_list_all == "windows-disks,usb-windows,web-devices,extras,plugins" ]]'
 
 # What the launcher relies on, checked on the installed Quickshell: `ipc call`

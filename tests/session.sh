@@ -151,6 +151,17 @@ cat >"$window_test/lifecycle.inc" <<'EOF'
           step++
           return
         }
+        if (scenario === "rdp") {
+          if (step === 0) {
+            root.runRdp("Tester", "fixture RDP input")
+            step++
+          } else if (root.rdpRunning && step === 1) {
+            root.close()
+            console.log("RDP_PROBE visible=" + root.opened)
+            step++
+          }
+          return
+        }
         if (!started && scenario !== "idle") {
           started = true
           root.run(["disk-tiles", "enable"])
@@ -171,11 +182,17 @@ sed -e "/id: panelWindow/r $window_test/lifecycle.inc" \
 cat >"$window_test/bin/omarchy-tool" <<'EOF'
 #!/bin/bash
 case $1 in
-  status) printf '%s\n' '{"modules":{"disk-tiles":{"enabled":false}}}' ;;
+  status) printf '%s\n' '{"modules":{"disk-tiles":{"enabled":false},"windows-vm":{"available":true,"installed":true,"running":true}}}' ;;
   stderr-ok) echo 'Vacuuming done' >&2 ;;
   stderr-fail) echo 'omarchy-tool: Permission denied' >&2; exit 1 ;;
   cleanup) echo '{"categories":[]}' ;;
   exe-proton) echo '{"groups":[]}' ;;
+  windows-vm)
+    [[ $* == 'windows-vm rdp Tester --stdin' ]] || exit 1
+    IFS= read -r -t 3 input && [[ $input == 'fixture RDP input' ]] || exit 1
+    printf 'rdp stdin verified\n' >>"$WINDOW_TEST_LOG"
+    for _ in {1..100}; do [[ -e $WINDOW_RELEASE ]] && exit 0; sleep 0.05; done
+    exit 1 ;;
   disk-tiles)
     echo started >>"$WINDOW_TEST_LOG"
     for _ in {1..100}; do [[ -e $WINDOW_RELEASE ]] && break; sleep 0.05; done
@@ -209,6 +226,14 @@ window_stop
 window_start stderr
 check "the window displays stderr only for a failed action" \
   'if window_exited && grep -qF '\''STDERR_PROBE success=""'\'' "$window_log" && grep -qF '\''STDERR_PROBE failure="Permission denied"'\'' "$window_log"; then true; else cat "$window_log"; false; fi'
+window_stop
+window_start rdp
+check "the Windows VM form sends the RDP password on stdin" \
+  'wait_for "$WINDOW_TEST_LOG" "rdp stdin verified"'
+check "closing the panel keeps the RDP session alive" \
+  'wait_for "$window_log" "RDP_PROBE visible=false" && kill -0 "$app_pid"'
+touch -- "$WINDOW_RELEASE"
+check "the closed panel exits when RDP ends" 'window_exited'
 window_stop
 for close_method in toggle escape compositorClose; do
   rm -f -- "$WINDOW_TEST_LOG" "$WINDOW_RELEASE"

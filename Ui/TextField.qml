@@ -7,6 +7,7 @@ FocusScope {
 
   property alias text: input.text
   property string placeholderText: ""
+  property bool password: false
   property color foreground: Commons.Color.foreground
   readonly property string themeState: activeFocus ? "focus" : (fieldMouse.containsMouse ? "hover-cursor" : "normal")
   signal accepted()
@@ -47,6 +48,8 @@ FocusScope {
     focus: true
     color: Style.controlText(root.themeState, root.foreground)
     selectionColor: Commons.Color.selection
+    echoMode: root.password ? TextInput.Password : TextInput.Normal
+    inputMethodHints: root.password ? Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText : Qt.ImhNone
     selectedTextColor: Commons.Color.controlSelectedText
     font.pixelSize: Style.font.bodySmall
     clip: true

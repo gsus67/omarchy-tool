@@ -10,13 +10,21 @@ system_tree_trusted() {
   done
 }
 
-system_current() (
-  local tree=$1 sys=$2 file
+system_hashes() (
+  local tree=$1 file
   cd -- "$tree" || exit 1
   for file in "${system_sources[@]}"; do
     sha256sum -- "$file" || exit 1
-  done | sed 's|  .*/|  |' | cmp -s - <(tail -n +2 -- "$sys/SOURCE")
+  done | sed 's|  .*/|  |'
 )
+
+system_current() {
+  system_hashes "$1" | cmp -s - <(tail -n +2 -- "$2/SOURCE")
+}
+
+system_version() {
+  jq -er '.version | strings | select(test("^[a-zA-Z0-9._+-]+$"))' "$TOOL_DIR/manifest.json"
+}
 
 system_bundle() {
   local tree=$1 version=$2 source name bytes hash hashes='' installer
@@ -70,6 +78,21 @@ system_mark_package() (
   mv -fT -- "$scratch/owned" "$marker"
 )
 
+# Bootstrap separately so the action retains the caller's stdin.
+system_feed() {
+  local sys version expected installed
+  sys=$(system_directory) || return
+  # shellcheck source=bin/root/files.sh
+  source "$TOOL_DIR/bin/root/files.sh"
+  version=$(system_version) || return
+  expected=$({ printf '%s\n' "$version"; system_hashes "$TOOL_DIR"; } | sha256sum) || return
+  if ! system_use_installed || ! installed=$(sha256sum <"$sys/SOURCE") || [[ $installed != "$expected" ]]; then
+    system_run refresh </dev/null || return
+  fi
+  # The tree may have changed while waiting for authorization or the root lock.
+  privileged_feed /usr/bin/bash "$sys/root.sh" --source-sha256 "${expected%% *}" "$@"
+}
+
 system_run() {
   local action=$1 sys version installed_version bundle
   shift
@@ -92,7 +115,9 @@ system_run() {
     }
     # Prefer the packaged tree when taking over from a plugin of the same
     # version. A matching protected installation already has the same bytes.
-    if [[ $action != reinstall ]] && system_use_installed && system_current "$TOOL_DIR" "$sys"; then
+    if [[ $action == refresh ]]; then
+      privileged /usr/bin/bash "$TOOL_DIR/bin/root/root.sh" reinstall
+    elif [[ $action != reinstall ]] && system_use_installed && system_current "$TOOL_DIR" "$sys"; then
       privileged /usr/bin/bash "$sys/root.sh" "$action" "$@"
     else
       privileged /usr/bin/bash "$TOOL_DIR/bin/root/root.sh" "$action" "$@"
@@ -100,7 +125,7 @@ system_run() {
     return
   fi
 
-  version=$(jq -er '.version | strings | select(test("^[a-zA-Z0-9._+-]+$"))' "$TOOL_DIR/manifest.json") || return
+  version=$(system_version) || return
   if [[ $action != reinstall && ( -e $sys || -L $sys ) ]]; then
     system_use_installed || {
       system_error 'Los ayudantes protegidos tienen propietario o permisos inseguros.'
@@ -112,10 +137,12 @@ system_run() {
         system_error 'Los ayudantes cambiaron sin cambiar de versión. Para reinstalarlos manualmente, ejecuta omarchy-tool system-helpers reinstall.'
         return
       }
+      [[ $action != refresh ]] || return 0
       privileged /usr/bin/bash "$sys/root.sh" "$action" "$@"
       return
     fi
   fi
+  [[ $action != refresh ]] || action=reinstall
   bundle=$(system_bundle "$TOOL_DIR" "$version") || return
   privileged_feed /usr/bin/bash -s -- install "$action" "$@" <<<"$bundle"
 }

@@ -12,7 +12,7 @@ import qs.Ui
 // `omarchy-tool status` and runs module actions. Each module's page is a QML
 // file under modules/ that receives `status` (its slice of the status JSON)
 // and calls `tool.run([...])`. Every module reports `status.enabled` and has
-// `enable`/`disable` actions for its list switch. Add a module by listing it
+// `enable`/`disable` actions for its list control. Add a module by listing it
 // in `modules` below.
 Scope {
   id: root
@@ -33,7 +33,7 @@ Scope {
     Qt.callLater(root.quitIfIdle)
   }
   function quitIfIdle() {
-    if (closeWhenIdle && !busy && queue.length === 0) Qt.quit()
+    if (closeWhenIdle && !busy && !rdpRunning && queue.length === 0) Qt.quit()
   }
   function toggle() { opened ? close() : open() }
 
@@ -74,16 +74,17 @@ Scope {
   // Listed in this order, under a header per group; keep a group's modules
   // next to each other.
   readonly property var modules: [
-    { id: "windows-disks", group: "Windows", title: root.t("Discos en Windows"), source: "modules/WindowsDisks.qml" },
-    { id: "usb-windows", group: "Windows", title: root.t("Periféricos en Windows"), hint: root.t("SUPER + ALT + U: devolver todo a Linux"), source: "modules/UsbWindows.qml" },
-    { id: "web-devices", group: root.t("Navegador"), title: root.t("Periféricos en navegador"), source: "modules/WebDevices.qml" },
+    { id: "windows-vm", group: "Windows", title: root.t("Máquina virtual de Windows"), source: "modules/WindowsVm.qml", switchable: false },
+    { id: "windows-disks", group: "Windows", title: root.t("Discos en Windows"), source: "modules/WindowsDisks.qml", installable: true },
+    { id: "usb-windows", group: "Windows", title: root.t("Periféricos en Windows"), hint: root.onOmarchy ? root.t("SUPER + ALT + U: devolver todo a Linux") : "", source: "modules/UsbWindows.qml", installable: true },
+    { id: "web-devices", group: root.t("Navegador"), title: root.t("Periféricos en navegador"), source: "modules/WebDevices.qml", installable: true },
     { id: "extras", group: root.onOmarchy ? "Omarchy" : root.t("Sistema"), title: root.t("Extras"), switchable: false },
-    { id: "disk-tiles", parent: "extras", title: root.t("Discos en mosaicos"), source: "modules/DiskTiles.qml" },
-    { id: "exe-icons", parent: "extras", title: root.t("Iconos de .exe"), source: "modules/ExeIcons.qml" },
-    { id: "exe-proton", parent: "extras", title: root.t("Abrir .exe con Proton"), source: "modules/ExeProton.qml" },
+    { id: "disk-tiles", parent: "extras", title: root.t("Discos en mosaicos"), source: "modules/DiskTiles.qml", installable: true },
+    { id: "exe-icons", parent: "extras", title: root.t("Iconos de .exe"), source: "modules/ExeIcons.qml", installable: true },
+    { id: "exe-proton", parent: "extras", title: root.t("Abrir .exe con Proton"), source: "modules/ExeProton.qml", installable: true },
     { id: "proton-saves", parent: "extras", title: root.t("Copias de Proton"), source: "modules/ProtonSaves.qml" },
     { id: "cleanup", parent: "extras", title: root.t("Limpieza"), source: "modules/Cleanup.qml", switchable: false },
-    { id: "network-ip", parent: "extras", title: root.t("Red por adaptador"), source: "modules/NetworkIp.qml" },
+    { id: "network-ip", parent: "extras", title: root.t("Red por adaptador"), source: "modules/NetworkIp.qml", installable: true },
     { id: "plugins", group: "Omarchy", title: root.t("Plugins"), source: "modules/Plugins.qml", switchable: false }
   ]
 
@@ -96,7 +97,9 @@ Scope {
   })
   // Omarchy unless the backend says otherwise.
   readonly property bool onOmarchy: !(status && status.platform && status.platform.omarchy === false)
-  function moduleAvailable(id) { return moduleStatus(id).available !== false }
+  function moduleAvailable(id) {
+    return id === "windows-vm" ? moduleStatus(id).available === true : moduleStatus(id).available !== false
+  }
   readonly property string toolPath: decodeURIComponent(String(Qt.resolvedUrl("bin/omarchy-tool")).replace(/^file:\/\//, ""))
   property var status: ({})
   property var translations: ({})
@@ -151,6 +154,17 @@ Scope {
   function run(args) {
     queue = queue.concat([args])
     pump()
+  }
+
+  readonly property bool rdpRunning: rdpProc.running
+  function runRdp(user, password) {
+    if (rdpRunning) return
+    error = ""
+    var args = [toolPath, "windows-vm", "rdp", user]
+    if (password !== "") args.push("--stdin")
+    rdpProc.password = password
+    rdpProc.command = args
+    rdpProc.running = true
   }
 
   function refresh() {
@@ -259,6 +273,25 @@ Scope {
     running: root.opened && (root.moduleStatus("disk-tiles").enabled === true
       || root.moduleStatus("usb-windows").vmInstalled === true)
     onTriggered: if (!root.busy && !statusProc.running) root.refresh()
+  }
+
+  Process {
+    id: rdpProc
+    property string password: ""
+    stdinEnabled: true
+    onStarted: {
+      if (password !== "") write(password + "\n")
+      password = ""
+    }
+    stderr: StdioCollector {
+      id: rdpStderr
+      waitForEnd: true
+    }
+    onExited: function(exitCode) {
+      password = ""
+      if (exitCode !== 0) root.error = rdpStderr.text.trim().replace(/^omarchy-tool: /, "")
+      Qt.callLater(root.quitIfIdle)
+    }
   }
 
   Process {
@@ -384,6 +417,10 @@ Scope {
                     : modelData.id === "disk-tiles" ? root.diskTilesMessage() : modelData.hint || ""
                   checked: parent.on
                   switchable: modelData.switchable !== false
+                  installable: modelData.installable === true
+                  actionText: root.busy && root.activeAction[0] === modelData.id
+                    ? root.t(root.activeAction[1] === "enable" ? "Instalando…" : "Aplicando…")
+                    : root.t(parent.on ? "Desinstalar" : "Instalar")
                   hasCursor: root.cursorIndex === parent.index
                   onClicked: root.openModule(modelData)
                   onToggled: if (!root.busy) root.run([modelData.id, parent.on ? "disable" : "enable"])
@@ -433,10 +470,7 @@ Scope {
     }
   }
 
-  // A module's entry in the list: its name and an on/off switch. The switch
-  // runs `<module> enable|disable`; the rest of the row opens the module's
-  // page. A module with nothing to turn on (`switchable: false`) shows a
-  // chevron instead and the whole row opens it. Same fill, border and cursor tokens as the kit's Toggle rows.
+  // The action runs `<module> enable|disable`; the rest of the row opens its page.
   component ModuleButton: BorderSurface {
     id: entry
 
@@ -444,6 +478,8 @@ Scope {
     property string hint: ""
     property bool checked: false
     property bool switchable: true
+    property bool installable: false
+    property string actionText: ""
     property bool hasCursor: false
     readonly property color fg: root.barForeground
     readonly property bool hot: hasCursor || mouse.containsMouse
@@ -459,7 +495,9 @@ Scope {
     Keys.onEnterPressed: entry.clicked()
     Keys.onSpacePressed: if (!root.busy) entry.switchable ? entry.toggled() : entry.clicked()
 
-    implicitHeight: Math.max(Style.spacing.popupRowHeight, Math.max(toggle.implicitHeight, labels.implicitHeight) + 2 * Style.spacing.controlPaddingY)
+    implicitHeight: Math.max(Style.spacing.popupRowHeight,
+      Math.max(installable ? installButton.implicitHeight : toggle.implicitHeight, labels.implicitHeight)
+      + 2 * Style.spacing.controlPaddingY)
     radius: Style.cornerRadius
     color: Style.controlFill(themeState)
     borderSpec: spec
@@ -477,7 +515,7 @@ Scope {
     Column {
       id: labels
       anchors.left: parent.left
-      anchors.right: entry.switchable ? toggle.left : chevron.left
+      anchors.right: entry.installable ? installButton.left : entry.switchable ? toggle.left : chevron.left
       anchors.leftMargin: entry.borderLeft + Style.spacing.rowPaddingX
       anchors.rightMargin: Style.spacing.controlGap
       anchors.verticalCenter: parent.verticalCenter
@@ -518,7 +556,7 @@ Scope {
 
     ToggleSwitch {
       id: toggle
-      visible: entry.switchable
+      visible: entry.switchable && !entry.installable
       checked: entry.checked
       busy: root.busy
       cursorRing: false
@@ -527,6 +565,19 @@ Scope {
       anchors.rightMargin: entry.borderRight + Style.spacing.rowPaddingX
       anchors.verticalCenter: parent.verticalCenter
       onToggled: entry.toggled()
+    }
+
+    Button {
+      id: installButton
+      visible: entry.installable
+      enabled: !root.busy
+      bordered: true
+      foreground: entry.fg
+      text: entry.actionText
+      anchors.right: parent.right
+      anchors.rightMargin: entry.borderRight + Style.spacing.rowPaddingX
+      anchors.verticalCenter: parent.verticalCenter
+      onClicked: entry.toggled()
     }
   }
 }

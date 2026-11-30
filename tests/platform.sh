@@ -32,12 +32,15 @@ fi
 
 # T1: platform and per-module availability.
 check "platform: plain Arch checkout" 'arch_run "$tool" status | jq -e ".platform == {omarchy: false, install: \"checkout\"}" >/dev/null'
-check "platform: Omarchy has every module" '"$tool" status | jq -e ".platform.omarchy and ([.modules[].available] | all)" >/dev/null'
+check "platform: Omarchy keeps its own Windows manager" '"$tool" status | jq -e ".platform.omarchy and (.modules[\"windows-vm\"].available | not) and ([.modules | del(.[\"windows-vm\"]) | .[].available] | all)" >/dev/null'
 check "platform: an unavailable module refuses to enable" '! arch_run "$tool" windows-disks enable 2>"$work/arch-err" && grep -q "no está disponible" "$work/arch-err"'
 check "platform: an unavailable module can still be switched off" 'arch_run "$tool" windows-disks disable 2>/dev/null'
 
 # T2: Omarchy-only modules and their shortcuts.
 check "platform: Omarchy-only modules are unavailable" 'arch_run "$tool" status | jq -e --argjson nm "$arch_nmcli" "[.modules[\"windows-disks\",\"usb-windows\",\"plugins\",\"network-ip\"].available] == [false,false,false,\$nm]" >/dev/null'
+if [[ $(uname -m) == x86_64 ]]; then
+  check "platform: Arch offers Windows VM setup" 'arch_run "$tool" status | jq -e ".modules[\"windows-vm\"].available and (.modules[\"windows-vm\"].installed | not)" >/dev/null'
+fi
 check "platform: plugins never asks a missing omarchy" 'arch_run "$tool" status 2>"$work/arch-err" | jq -e ".modules.plugins.plugins == []" >/dev/null && [[ ! -s $work/arch-err ]]'
 mkdir -p "$work/arch/config"
 printf '%s\n' '{"modules":{"usb-windows":{"enabled":true,"devices":[]},"windows-disks":{"enabled":true,"disks":[]}}}' >"$work/arch/config/config.json"
@@ -67,6 +70,9 @@ if "$qs_ipc_available"; then
   arch_list=$(app_ipc arch_run list)
   check "platform: the app hides Omarchy-only modules" \
     '[[ ,$arch_list, == *,extras,* && ,$arch_list, != *,windows-disks,* && ,$arch_list, != *,usb-windows,* && ,$arch_list, != *,plugins,* ]]'
+  if [[ $(uname -m) == x86_64 ]]; then
+    check "platform: the app lists Windows VM setup on Arch" '[[ ,$arch_list, == *,windows-vm,* ]]'
+  fi
 fi
 
 # T3: switches notify through notify-send without Omarchy.

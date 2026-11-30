@@ -8,6 +8,8 @@ system_sources=(
   bin/system-trust.sh
   bin/system-package.sh
   bin/compose-edit.sh
+  bin/windows-vm.sh
+  bin/windows-vm-paths.sh
   bin/share-paths.sh
   bin/udev-webhid.sh
   bin/usb-live.sh

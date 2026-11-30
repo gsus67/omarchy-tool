@@ -39,6 +39,11 @@ echo 'ok - message locale precedence and literal argument interpolation'
 LC_ALL=C.UTF-8 bash -c 'source "$1/bin/i18n.sh"; source "$1/bin/share-paths.sh"; [[ $(share_path_message nested /tmp) == "Share a mounted disk or your whole home folder." && $(tool_text "Hay carpetas compartidas inseguras en Windows. Autoriza su retirada cuando se pida tu contraseña.") == "Windows has unsafe shares. Authorize their removal when asked for your password." ]]' _ "$repo"
 env -u LC_ALL LC_MESSAGES=es bash -c 'source "$1/bin/i18n.sh"; source "$1/bin/share-paths.sh"; [[ $(share_path_message owner /tmp) == "La ruta compartida tiene propietario o permisos inseguros." ]]' _ "$repo"
 echo 'ok - new Windows share diagnostics are translated'
+[[ $(jq -r '.modules["windows-vm"].summary' <<<"$english") == 'Not installed' ]]
+[[ $(jq -r '.modules["windows-vm"].summary' <<<"$spanish") == 'Sin instalar' ]]
+jq -e '.en | .["Máquina virtual de Windows"] == "Windows VM" and .Instalar == "Install" and
+  .Desinstalar == "Uninstall" and .["Añadir"] == "Add" and .Quitar == "Remove"' "$repo/i18n/messages.json" >/dev/null
+echo 'ok - Windows VM and button labels are localized'
 # shellcheck disable=SC2016 # The child shell expands its own arguments.
 env -u LC_ALL LC_MESSAGES=es bash -c 'source "$1/bin/i18n.sh"; [[ $(tool_text "Keeping %1 because another package depends on it." icoutils) == "Se conserva icoutils porque otro paquete depende de él." ]]' _ "$repo"
 echo 'ok - package retention warning is translated'
@@ -68,5 +73,5 @@ echo 'ok - cleanup errors are translated; folder names are unchanged'
 
 while IFS= read -r -d '' page; do
   /usr/lib/qt6/bin/qmlformat "$page" >/dev/null
-done < <(find "$repo"/ToolPanel.qml "$repo"/modules "$repo"/app -type f -name '*.qml' -print0)
+done < <(find "$repo"/ToolPanel.qml "$repo"/modules "$repo"/app "$repo"/Ui -type f -name '*.qml' -print0)
 echo 'ok - translated QML pages parse'

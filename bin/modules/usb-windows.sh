@@ -4,7 +4,7 @@
 # Hands chosen USB devices to Omarchy's Windows VM, so their Windows-only apps
 # (Glorious CORE, iCUE, ...) can see them.
 #
-# The module switch prepares the VM: it gets /dev/bus/usb (compose_sync in
+# Installing the module prepares the VM: it gets /dev/bus/usb (compose_sync in
 # bin/omarchy-tool writes it through bin/compose-edit.sh under pkexec; it
 # takes effect when Windows next starts). Each device's own switch then means
 # "this one in Windows": while a prepared Windows runs, switching it on hands
@@ -26,7 +26,7 @@
 USB_WINDOWS_SYS="${OMARCHY_TOOL_USB_SYS:-/sys/bus/usb/devices}"
 USB_WINDOWS_MAX=4
 USB_WINDOWS_IDS="${OMARCHY_TOOL_USB_IDS:-/usr/share/hwdata/usb.ids}"
-USB_WINDOWS_SHARED="${OMARCHY_TOOL_WINDOWS_SHARED:-$HOME/Windows}"
+USB_WINDOWS_SHARED=$(windows_shared_path "$COMPOSE_FILE")
 USB_WINDOWS_FOLDER="$USB_WINDOWS_SHARED/Omarchy Tool/Periféricos"
 USB_WINDOWS_RETURN_CMD="Devolver periféricos a Linux.cmd"
 
@@ -104,9 +104,13 @@ usb_windows_check_request() {
   usb_windows_move linux --all
 }
 
-# Only with Omarchy's Windows VM installed.
+# Only with a Windows VM installed.
 usb_windows_available() {
-  [[ -f $COMPOSE_FILE ]]
+  if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+    windows_vm_installed
+  else
+    [[ -f $COMPOSE_FILE ]]
+  fi
 }
 
 # SUPER+ALT+U gives everything in Windows back to Linux, with no mouse needed.
@@ -174,11 +178,15 @@ usb_windows_notify() {
 # Hand <ids> to Windows (attach) or back to Linux (detach) in one pkexec call,
 # and remember it for this VM run.
 usb_windows_live() {
-  local action=$1 pid=$2 state id
+  local action=$1 pid=$2 state id message
   shift 2
   (($#)) || return 0
   mkdir -p -- "$STATE_DIR"
-  system_run usb-live "$action" "$@" || return
+  if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+    windows_vm_priv usb "$action" "$@" || return
+  else
+    system_run usb-live "$action" "$@" || return
+  fi
   state=$(usb_windows_live_state)
   [[ -f $state && $(head -n1 "$state") == "$pid" ]] || echo "$pid" >"$state"
   for id in "$@"; do
@@ -186,8 +194,12 @@ usb_windows_live() {
   done
   if [[ $action == attach ]]; then
     # Say how to get it back right when it is gone: the mouse may be the one.
-    usb_windows_notify -t 15000 "Ahora en Windows" \
-      "Para devolverlo a Linux: SUPER + ALT + U, o en Windows abre Shared › Omarchy Tool › Periféricos › Devolver periféricos a Linux."
+    if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+      message='Para devolverlo a Linux, usa el panel o abre Omarchy Tool › Periféricos › Devolver periféricos a Linux en la carpeta compartida de Windows.'
+    else
+      message='Para devolverlo a Linux: SUPER + ALT + U, o en Windows abre Shared › Omarchy Tool › Periféricos › Devolver periféricos a Linux.'
+    fi
+    usb_windows_notify -t 15000 'Ahora en Windows' "$message"
   fi
 }
 
@@ -265,6 +277,7 @@ usb_windows_rdp_open() {
 
 # Open viewer windows (noVNC web app). Never real windows under tests.
 usb_windows_viewer_windows() {
+  [[ $COMPOSE_FILE != "$WINDOWS_VM_COMPOSE" ]] || return 0
   [[ -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && command -v hyprctl >/dev/null || return 0
   hyprctl clients -j 2>/dev/null | jq -r '.[] | select(.class | startswith("chrome-127.0.0.1__")) | .address'
 }
@@ -285,8 +298,12 @@ usb_windows_console_open() {
       compose_sync || fail "no se pudo cambiar la configuración de Windows"
     fi
     usb_windows_notify "Abriendo Windows con tu ratón" "Tarda un poco. Se abrirá la pantalla de Windows y tus periféricos encendidos pasarán solos."
-    PATH="$TOOL_DIR/bin/no-rdp:$PATH" omarchy-windows-vm launch --keep-alive >/dev/null 2>&1 ||
-      fail "no se pudo abrir Windows"
+    if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+      windows_vm_launch --keep-alive --no-rdp
+    else
+      PATH="$TOOL_DIR/bin/no-rdp:$PATH" omarchy-windows-vm launch --keep-alive >/dev/null 2>&1 ||
+        fail "no se pudo abrir Windows"
+    fi
   fi
   # Already open: bring it up instead of opening a second one.
   local open
@@ -295,13 +312,15 @@ usb_windows_console_open() {
     hyprctl dispatch "hl.dsp.window.focus({ window = \"address:$open\" })" >/dev/null 2>&1 || true
     return 0
   fi
-  # The viewer asks for the Windows user and password itself (the browser can
-  # remember them). They never go in the URL: a command line is readable by
-  # every process and the URL can end up in the browser history.
+  # The browser opens the console without credentials in the URL.
   # resize=scale: noVNC fits the Windows screen to the window.
   url="http://127.0.0.1:8006/?resize=scale"
-  omarchy-launch-webapp "$url" >/dev/null 2>&1 &
-  disown
+  if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+    windows_vm_console
+  else
+    omarchy-launch-webapp "$url" >/dev/null 2>&1 &
+    disown
+  fi
 }
 
 # console-close: give everything back and shut Windows down.
@@ -311,7 +330,11 @@ usb_windows_console_close() {
   while IFS= read -r window; do
     [[ -n $window ]] && hyprctl dispatch "hl.dsp.window.close({ window = \"address:$window\" })" >/dev/null 2>&1
   done < <(usb_windows_viewer_windows)
-  omarchy-windows-vm stop >/dev/null 2>&1 || fail "no se pudo apagar Windows"
+  if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+    windows_vm_stop
+  else
+    omarchy-windows-vm stop >/dev/null 2>&1 || fail "no se pudo apagar Windows"
+  fi
 }
 
 usb_windows_status() {

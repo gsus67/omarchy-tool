@@ -16,7 +16,7 @@
 
 WINDOWS_DISKS_DESKTOP="${OMARCHY_TOOL_APPLICATIONS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}/windows-vm.desktop"
 WINDOWS_DISKS_MAX=2
-WINDOWS_DISKS_SHARED="${OMARCHY_TOOL_WINDOWS_SHARED:-$HOME/Windows}"
+WINDOWS_DISKS_SHARED=$(windows_shared_path "$COMPOSE_FILE")
 WINDOWS_DISKS_LETTERS="XYWVUTSRQPONMLKJIHGFED"
 
 windows_disks_enabled() {
@@ -50,7 +50,11 @@ windows_disks_applied_problem() {
     esac
   done < <(
     if [[ -r $COMPOSE_FILE ]]; then
-      sed -n -E 's@^[[:space:]]*-[[:space:]]+"?(.*):/shared[23]"?[[:space:]]*$@\1@p' -- "$COMPOSE_FILE"
+      if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+        windows_vm_extra_shares "$COMPOSE_FILE"
+      else
+        sed -n -E 's@^[[:space:]]*-[[:space:]]+"?(.*):/shared[23]"?[[:space:]]*$@\1@p' -- "$COMPOSE_FILE"
+      fi
     else
       local record
       record=$(compose_record)
@@ -180,9 +184,13 @@ windows_disks_fill_letters() {
   done < <(config_get -r '.modules["windows-disks"].disks // [] | .[] | select(.letter == null) | .path')
 }
 
-# Only with Omarchy's Windows VM installed.
+# Only with a Windows VM installed.
 windows_disks_available() {
-  [[ -f $COMPOSE_FILE ]]
+  if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+    windows_vm_installed
+  else
+    [[ -f $COMPOSE_FILE ]]
+  fi
 }
 
 windows_disks_apply() {

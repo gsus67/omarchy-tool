@@ -6,7 +6,7 @@ import qs.Ui
 
 // Module: usb-windows page, laid out like the other pages (Discos en
 // Windows): a short note, a section header, standard Toggle rows, buttons.
-// The on/off switch lives on the panel's list; here each connected USB device
+// The install action lives on the panel's list; here each connected USB device
 // has its own switch: on means "in Windows".
 Column {
   id: root
@@ -61,9 +61,11 @@ Column {
   }
 
   Note {
-    text: root.status.vmInstalled === false
-      ? root.t("Instala Windows desde el menú de Omarchy para usar esto.")
-      : root.t("Enciende un dispositivo y pasa a Windows; apágalo y vuelve a Linux. Devolver todo: SUPER + ALT + U.")
+    text: root.tool && !root.tool.onOmarchy
+      ? root.t("Enciende un dispositivo y pasa a Windows; apágalo y vuelve a Linux.")
+      : root.status.vmInstalled === false
+        ? root.t("Instala Windows desde el menú de Omarchy para usar esto.")
+        : root.t("Enciende un dispositivo y pasa a Windows; apágalo y vuelve a Linux. Devolver todo: SUPER + ALT + U.")
   }
 
   Note {
