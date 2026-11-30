@@ -58,7 +58,7 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.46**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.47**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
@@ -409,7 +409,8 @@ petición de `pkexec` solo si falta. Si `multilib` está deshabilitado, muestra
 un error sin modificar `pacman.conf`. Un paquete previo nunca se elimina.
 
 El `bin/run-exe.sh` versionado se instala como ejecutable del usuario en
-`~/.local/share/omarchy-tool/exe-proton/run-exe`; nunca se ejecuta como root.
+`~/.local/share/omarchy-tool/exe-proton/run-exe`. Tras actualizar, reaplica el
+módulo activado con `omarchy-tool exe-proton apply` para renovar el runner.
 El manejador oculto `omarchy-tool-run-exe.desktop` pasa a ser predeterminado
 para los cinco tipos MIME de ejecutables/instaladores Windows. Se guarda una
 sola vez el valor anterior de cada uno; al desactivar/desinstalar se restaura,
@@ -428,8 +429,15 @@ y lo omite si GE-Proton ya existe en `~/.local/share/umu/compatibilitytools` o
 versiones que descarga el módulo; al desactivar detiene primero la preparación.
 Los archivos de runtime/caché de umu siguen gestionados por umu.
 
-El runner usa `msiexec /i` para MSI, avisa al arrancar/fallar y deja el registro
-en `~/.cache/run-exe.log`; la preparación escribe en
+El runner usa `msiexec /i` para MSI y avisa al arrancar y al fallar. Cada
+lanzamiento deja un registro privado (carpeta `700`, archivo `600`) en
+`~/.cache/run-exe/`. El nombre incluye la fecha y hora, un nombre de programa
+saneado de hasta 64 caracteres, el PID y un sufijo único. El registro contiene
+la fecha, la ruta del programa, el comando, su salida, el código de salida y la
+duración en segundos. `~/.cache/run-exe.log` apunta al último lanzamiento y el
+aviso de fallo muestra la ruta de su registro. Se conservan los 30 registros más
+recientes y se respetan los que están en uso hasta que termine el programa.
+Los programas se abren aunque la caché no esté disponible. La preparación escribe en
 `~/.cache/omarchy-tool-proton-prepare.log`. Su prefijo predeterminado es
 `~/.local/share/umu/default` (`GAMEID=umu-default`), igual que la instalación
 manual. El runner respeta `WINEPREFIX`, `GAMEID` y `PROTONPATH`.

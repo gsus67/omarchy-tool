@@ -68,7 +68,7 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-This checkout builds version **0.0.46**. Clone the repository to build and
+This checkout builds version **0.0.47**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash
@@ -407,8 +407,9 @@ missing. If `multilib` is disabled, it reports an error without changing
 `pacman.conf`. A pre-existing package is never removed.
 
 The versioned `bin/run-exe.sh` is installed as a user-owned executable at
-`~/.local/share/omarchy-tool/exe-proton/run-exe`; it never runs as root. A hidden
-`omarchy-tool-run-exe.desktop` handler becomes the default for the five Windows
+`~/.local/share/omarchy-tool/exe-proton/run-exe`. After an update, reapply the
+enabled module with `omarchy-tool exe-proton apply` to refresh the runner.
+A hidden `omarchy-tool-run-exe.desktop` handler becomes the default for the five Windows
 executable/installer MIME types. The module saves the previous default for each
 one once, restores them on disable/uninstall, and unsets ones previously empty.
 An exact original `~/.local/bin/run-exe` (SHA-256 match) paired with
@@ -425,8 +426,15 @@ GE-Proton already exists in `~/.local/share/umu/compatibilitytools` or
 module are recorded for removal; stopping the module stops background preparation
 first. umu's runtime/cache files remain managed by umu.
 
-The runner uses `msiexec /i` for MSI, sends start/failure notifications and logs
-to `~/.cache/run-exe.log`; preparation logs to
+The runner uses `msiexec /i` for MSI and sends start and failure notifications.
+Each launch gets a private log (directory `700`, file `600`) in
+`~/.cache/run-exe/`. The filename includes the timestamp, a sanitized program
+name of up to 64 characters, the PID and a unique suffix. The log records the
+date, program path, command, output, exit code and elapsed seconds.
+`~/.cache/run-exe.log` links to the latest launch, and the failure notification
+shows the path of its log. Rotation keeps the latest 30 launch logs and
+preserves logs in use until their programs exit. Programs still launch if the
+cache is unavailable. Preparation logs to
 `~/.cache/omarchy-tool-proton-prepare.log`. Its default prefix is
 `~/.local/share/umu/default` (`GAMEID=umu-default`), matching the manual setup.
 The runner respects `WINEPREFIX`, `GAMEID` and `PROTONPATH` overrides.

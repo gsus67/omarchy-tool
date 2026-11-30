@@ -1,5 +1,7 @@
 # shellcheck shell=bash
 # Sourced by run.sh: Proton's user-session lifecycle, no real package/session IO.
+# Test expressions expand through check's eval with the harness variables.
+# shellcheck disable=SC2016,SC2034,SC2154
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
   printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
   exit 1
@@ -100,6 +102,8 @@ FAKE
 cat >"$work/quiet-bin/umu-run" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$WINEPREFIX|$GAMEID|$PROTONPATH|$PWD|$*" >>"$OMARCHY_TOOL_TEST_UMU_LOG"
+[[ -z ${OMARCHY_TOOL_TEST_RUN_OUT:-} ]] || { echo "$OMARCHY_TOOL_TEST_RUN_OUT"; echo "$OMARCHY_TOOL_TEST_RUN_OUT-err" >&2; }
+[[ -z ${OMARCHY_TOOL_TEST_UMASK_LOG:-} ]] || umask >"$OMARCHY_TOOL_TEST_UMASK_LOG"
 if [[ $* == 'wineboot -u' ]]; then
   mkdir -p "$UMU_FOLDERS_PATH/Steam/compatibilitytools.d/GE-Proton-test" "$WINEPREFIX/drive_c"
   touch "$WINEPREFIX/drive_c/saves"
@@ -155,6 +159,9 @@ check "exe-proton failed reapply preserves the enabled choice and installed hand
   '! "$tool" exe-proton apply 2>"$work/proton-error" && grep -q "multilib no está habilitado" "$work/proton-error" && [[ $(ep .enabled) == true && -f $proton_entry ]] && cmp -s "$proton_state/defaults.json" "$work/defaults-original"'
 touch "$OMARCHY_TOOL_TEST_UMU" "$OMARCHY_TOOL_TEST_MULTILIB"
 check "exe-proton repeated apply keeps original defaults and schedules only once" 'OMARCHY_TOOL_PRIV=false "$tool" exe-proton apply && cmp -s "$proton_state/defaults.json" "$work/defaults-original" && cmp -s "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" "$work/systemd-original"'
+printf '%s\n' '#!/bin/bash' 'exit 99' >"$proton_state/run-exe"
+check "exe-proton apply refreshes an older installed runner without privilege" \
+  'OMARCHY_TOOL_PRIV=false "$tool" exe-proton apply && cmp -s "$repo/bin/run-exe.sh" "$proton_state/run-exe" && [[ -x $proton_state/run-exe && $(ep .enabled) == true && $(xdg-mime query default application/x-msi) == omarchy-tool-run-exe.desktop ]] && cmp -s "$proton_state/defaults.json" "$work/defaults-original" && cmp -s "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" "$work/systemd-original"'
 rm -f "$proton_entry"
 check "exe-proton reapply repairs missing desktop without privilege" 'OMARCHY_TOOL_PRIV=false "$tool" exe-proton apply && [[ -f $proton_entry ]]'
 # Run just the queued worker under the fakes to verify its actual command/env.
@@ -162,10 +169,89 @@ bash "$proton_state/prepare.sh" "$HOME/.local/share/umu/default"
 check "exe-proton preparation uses umu GE-Proton wineboot and notifies readiness" 'grep -qF "umu-default|GE-Proton|" "$OMARCHY_TOOL_TEST_UMU_LOG" && grep -qF "wineboot -u" "$OMARCHY_TOOL_TEST_UMU_LOG" && grep -q "Preparando GE-Proton…" "$OMARCHY_TOOL_TEST_NOTIFY_LOG" && grep -q "Listo: ya puedes abrir .exe con doble clic" "$OMARCHY_TOOL_TEST_NOTIFY_LOG" && grep -qxF "$UMU_FOLDERS_PATH/Steam/compatibilitytools.d/GE-Proton-test" "$proton_state/downloaded"'
 # Runner preserves arguments (including spaces), .MSI handling and failures.
 touch "$work/program name.EXE" "$work/setup name.MSI"
+mkdir -p -- "$XDG_CACHE_HOME"
+printf 'old log\n' >"$XDG_CACHE_HOME/run-exe.log"
 "$proton_state/run-exe" "$work/program name.EXE"
+check "exe-proton runner replaces the legacy regular log with a link" \
+  '[[ -L $XDG_CACHE_HOME/run-exe.log && -f $XDG_CACHE_HOME/run-exe.log ]]'
 "$proton_state/run-exe" "$work/setup name.MSI"
 check "exe-proton runner dispatches EXE and MSI in their containing directory" 'grep -qF "|$work|$work/program name.EXE" "$OMARCHY_TOOL_TEST_UMU_LOG" && grep -qF "|$work|msiexec /i $work/setup name.MSI" "$OMARCHY_TOOL_TEST_UMU_LOG"'
-check "exe-proton runner reports failure, preserves exit code and cache log" 'OMARCHY_TOOL_TEST_RUN_RC=23 "$proton_state/run-exe" "$work/program name.EXE"; [[ $? == 23 ]] && grep -qF "Falló: program name.EXE" "$OMARCHY_TOOL_TEST_NOTIFY_LOG" && grep -qF "Código 23. Log:" "$OMARCHY_TOOL_TEST_NOTIFY_LOG" && [[ -f $XDG_CACHE_HOME/run-exe.log ]]'
+check "exe-proton runner reports failure, preserves exit code and cache log" 'OMARCHY_TOOL_TEST_RUN_RC=23 "$proton_state/run-exe" "$work/program name.EXE"; [[ $? == 23 ]] && grep -qF "Falló: program name.EXE" "$OMARCHY_TOOL_TEST_NOTIFY_LOG" && grep -qF "Código 23. Log: $(readlink -f "$XDG_CACHE_HOME/run-exe.log")" "$OMARCHY_TOOL_TEST_NOTIFY_LOG" && [[ -f $XDG_CACHE_HOME/run-exe.log ]]'
+# One private log per launch, latest one behind the legacy run-exe.log link.
+run_logs="$XDG_CACHE_HOME/run-exe"
+newest_log() { LC_ALL=C find "$run_logs" -maxdepth 1 -type f -name '*.log' -print | LC_ALL=C sort | tail -n 1; }
+check "exe-proton runner keeps one private log per launch" '[[ $(stat -c %a "$run_logs") == 700 ]] && [[ $(find "$run_logs" -name "*.log" -perm 600 | wc -l) == 3 && $(find "$run_logs" -type f | wc -l) == 3 ]]'
+check "exe-proton runner names logs by time, safe exe name, pid and unique suffix" 'f=$(basename -- "$(newest_log)") && [[ $f =~ ^[0-9]{8}-[0-9]{6}\.[0-9]{9}-program_name\.EXE-[0-9]+-[A-Za-z0-9]{8}\.log$ ]]'
+check "exe-proton runner links run-exe.log to the newest log" '[[ -L $XDG_CACHE_HOME/run-exe.log && $(readlink -f "$XDG_CACHE_HOME/run-exe.log") == "$(newest_log)" ]]'
+check "exe-proton runner log has header, output, exit code and duration" 'OMARCHY_TOOL_TEST_RUN_OUT="game says hi" OMARCHY_TOOL_TEST_RUN_RC=5 "$proton_state/run-exe" "$work/program name.EXE"; [[ $? == 5 ]] && l=$XDG_CACHE_HOME/run-exe.log && grep -qE "^date: [0-9]{4}-" "$l" && grep -qxF "exe: $(printf %q "$work/program name.EXE")" "$l" && grep -qxF "command: umu-run $(printf %q "$work/program name.EXE")" "$l" && grep -qxF "game says hi" "$l" && grep -qxF "game says hi-err" "$l" && grep -qxF "exit code: 5" "$l" && grep -qE "^duration: [0-9]+s$" "$l"'
+check "exe-proton runner logs the msiexec command for MSI" '"$proton_state/run-exe" "$work/setup name.MSI" && grep -qxF "command: umu-run msiexec /i $(printf %q "$work/setup name.MSI")" "$XDG_CACHE_HOME/run-exe.log" && grep -qxF "exit code: 0" "$XDG_CACHE_HOME/run-exe.log"'
+weird="$work/"'$(touch pwned) <b>ñ;&|`x'"$(printf 'y%.0s' {1..100}).exe"
+touch "$weird"
+check "exe-proton runner keeps third-party exe names inert in logs and notifications" '
+  "$proton_state/run-exe" "$weird" &&
+  f=$(basename -- "$(newest_log)") && slug=${f#*-*-} && slug=${slug%-*-*.log} &&
+  [[ $slug =~ ^[A-Za-z0-9._-]+$ && ${#slug} == 64 && ! -e $work/pwned ]] &&
+  grep -qF "&lt;b&gt;ñ;&amp;|" "$OMARCHY_TOOL_TEST_NOTIFY_LOG"
+'
+backslash_name='x\074b\076y.exe'
+backslash_body='x\\074b\\076y.exe'
+touch "$work/$backslash_name"
+check "exe-proton runner preserves literal backslashes in notification bodies" '
+  "$proton_state/run-exe" "$work/$backslash_name" &&
+  grep -qF -- "$backslash_body" "$OMARCHY_TOOL_TEST_NOTIFY_LOG"
+'
+check "exe-proton runner uses the home cache when XDG_CACHE_HOME is relative" '
+  XDG_CACHE_HOME=relative-cache OMARCHY_TOOL_TEST_RUN_OUT=relative-cache-fallback \
+    "$proton_state/run-exe" "$work/program name.EXE" &&
+  [[ ! -e $work/relative-cache && -L $HOME/.cache/run-exe.log ]] &&
+  grep -qxF -- relative-cache-fallback "$HOME/.cache/run-exe.log"
+'
+check "exe-proton runner keeps the caller umask for the game" '(umask 022; OMARCHY_TOOL_TEST_UMASK_LOG="$work/game-umask" "$proton_state/run-exe" "$work/program name.EXE") && [[ $(cat "$work/game-umask") == 0022 ]]'
+rotation_cache="$work/rotation-cache"
+mkdir -p -- "$rotation_cache/run-exe"
+log_marker='Omarchy Tool Proton log'
+for i in {01..35}; do
+  # Future dates exercise rotation when the newest launch sorts first.
+  printf '%s\n' "$log_marker" >"$rotation_cache/run-exe/20990101-0000$i.000000000-game.exe-$i-AbCd1234.log"
+done
+foreign_log="$rotation_cache/run-exe/20000101-000000.000000000-other.exe-1-AbCd1234.log"
+printf 'unrelated\n' >"$foreign_log"
+foreign_link="$rotation_cache/run-exe/20000101-000000.000000000-other.exe-2-AbCd1234.log"
+foreign_short="$rotation_cache/run-exe/20200101-000001-foreign.log"
+ln -s -- "$foreign_log" "$foreign_link"
+touch "$foreign_short"
+check "exe-proton rotates only its own logs and retains the current one despite clock changes" '
+  XDG_CACHE_HOME="$rotation_cache" "$proton_state/run-exe" "$work/program name.EXE" &&
+  [[ -f $rotation_cache/run-exe.log && $(<"$foreign_log") == unrelated && -L $foreign_link && -f $foreign_short ]] &&
+  [[ ! -e $rotation_cache/run-exe/20990101-000006.000000000-game.exe-06-AbCd1234.log &&
+     -f $rotation_cache/run-exe/20990101-000007.000000000-game.exe-07-AbCd1234.log ]] &&
+  [[ $(find "$rotation_cache/run-exe" -maxdepth 1 -type f | wc -l) == 32 ]]
+'
+active_log="$rotation_cache/run-exe/20000101-000000.000000000-active.exe-3-AbCd1234.log"
+printf '%s\n' "$log_marker" >"$active_log"
+check "exe-proton rotation preserves logs still held open by another launch" '
+  (flock -x 7 && XDG_CACHE_HOME="$rotation_cache" "$proton_state/run-exe" "$work/program name.EXE" && [[ -f $active_log ]]) 7<"$active_log" &&
+  XDG_CACHE_HOME="$rotation_cache" "$proton_state/run-exe" "$work/program name.EXE" && [[ ! -e $active_log ]]
+'
+mkdir -p -- "$work/symlink-cache"
+mkdir -m 755 -- "$work/log-link-target"
+ln -s -- "$work/log-link-target" "$work/symlink-cache/run-exe"
+check "exe-proton runner does not write or chmod through a symlinked log directory" \
+  'XDG_CACHE_HOME="$work/symlink-cache" OMARCHY_TOOL_TEST_RUN_RC=18 "$proton_state/run-exe" "$work/program name.EXE"; [[ $? == 18 && $(stat -c %a "$work/log-link-target") == 755 && -z $(ls -A "$work/log-link-target") && ! -e $work/symlink-cache/run-exe.log ]]'
+mkdir -p -- "$work/latest-cache/run-exe" "$work/latest-link-target"
+ln -s -- "$work/latest-link-target" "$work/latest-cache/run-exe.log"
+check "exe-proton replaces a directory symlink at run-exe.log without changing its target" \
+  'XDG_CACHE_HOME="$work/latest-cache" "$proton_state/run-exe" "$work/program name.EXE" && [[ -f $work/latest-cache/run-exe.log && -L $work/latest-cache/run-exe.log && -z $(ls -A "$work/latest-link-target") ]]'
+mkdir -p -- "$work/latest-directory/run-exe.log"
+check "exe-proton leaves an unrelated directory at run-exe.log alone" \
+  'XDG_CACHE_HOME="$work/latest-directory" "$proton_state/run-exe" "$work/program name.EXE" && [[ -z $(ls -A "$work/latest-directory/run-exe.log") ]]'
+mkdir -p -- "$work/readonly-cache"
+chmod 500 -- "$work/readonly-cache"
+check "exe-proton launches when the cache directory is read-only" \
+  'XDG_CACHE_HOME="$work/readonly-cache" OMARCHY_TOOL_TEST_RUN_RC=17 "$proton_state/run-exe" "$work/program name.EXE"; [[ $? == 17 && ! -e $work/readonly-cache/run-exe ]]'
+chmod 700 -- "$work/readonly-cache"
+touch "$work/cache-is-a-file"
+check "exe-proton runner still launches when the log cannot be written" 'XDG_CACHE_HOME="$work/cache-is-a-file" OMARCHY_TOOL_TEST_RUN_RC=7 "$proton_state/run-exe" "$work/program name.EXE"; [[ $? == 7 ]] && grep -qF "Código 7. Log: /dev/null" "$OMARCHY_TOOL_TEST_NOTIFY_LOG"'
 check "exe-proton cancellation retains ownership and defaults for retry" '! OMARCHY_TOOL_PRIV=false "$tool" exe-proton disable 2>/dev/null && [[ -f $proton_state/umu-installed && -f $proton_entry && $(xdg-mime query default application/x-msi) == omarchy-tool-run-exe.desktop ]]'
 "$tool" exe-proton apply
 check "exe-proton disable stops prep, removes owned package/download and keeps saves" '[[ ! -d $proton_state && ! -e $proton_entry && ! -e $OMARCHY_TOOL_TEST_UMU && ! -e $UMU_FOLDERS_PATH/Steam/compatibilitytools.d/GE-Proton-test && -f $HOME/.local/share/umu/default/drive_c/saves ]] && grep -qxF -- "--user stop omarchy-tool-exe-proton-prepare.service" "$OMARCHY_TOOL_TEST_SYSTEMCTL_LOG"'

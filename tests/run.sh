@@ -710,6 +710,8 @@ source "$repo/tests/platform.sh"
 # shellcheck source=tests/package.sh
 source "$repo/tests/package.sh"
 
+check "localization" 'env -i PATH="$PATH" HOME="$HOME" OMARCHY_TOOL_TEST_PARENT="$work" bash "$repo/tests/i18n.sh"'
+
 # The Omarchy plugin folder: what Omarchy's own checks expect of it.
 # shellcheck source=tests/plugin.sh
 source "$repo/tests/plugin.sh"

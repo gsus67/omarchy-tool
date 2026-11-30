@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.47
+
+- Opening an EXE or MSI with Proton creates a private log with command output,
+  exit status and elapsed time. The runner keeps up to 30 launch logs and
+  points `~/.cache/run-exe.log` to the latest. If the cache is unavailable,
+  Proton still launches the program.
+- Reapplying an enabled Proton module after updating refreshes its installed
+  runner and keeps the saved file associations.
+
 ## 0.0.46
 
 - The Arch package includes the polkit agent, Chromium, Nautilus integration
