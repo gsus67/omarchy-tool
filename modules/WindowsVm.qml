@@ -17,10 +17,23 @@ Column {
     && Number(ram.text) >= 4 && Number(ram.text) < status.ram
     && Number(cores.text) <= status.cores && Number(disk.text) >= 64
   readonly property int spaceNeeded: status.retained ? 10 : (Number(disk.text) || 0) + 10
+  readonly property string rdpBlockReason: rdpUnavailableReason()
 
   spacing: Style.space(8)
   function t(source) { return tool ? tool.t(source) : source }
   function run(args) { if (tool) tool.run(["windows-vm"].concat(args)) }
+
+  function rdpUnavailableReason() {
+    if (status.rdpClient !== true) return t("Instala FreeRDP para usar el escritorio remoto.")
+    if (status.running !== true) return t("Inicia Windows para usar Escritorio remoto.")
+    if (status.rdpReady !== true) return t("Windows se está iniciando o Escritorio remoto aún no está activado.")
+    if (!tool) return t("Escritorio remoto no está disponible.")
+    if (busy) return t("Espera a que termine la operación en curso.")
+    if (tool.rdpRunning) return t("Ya hay una sesión de Escritorio remoto abierta.")
+    if (user.text.trim() === "") return t("Escribe el usuario de Windows.")
+    if (credential.text === "" && !status.keyring) return t("Sin llavero disponible, escribe la contraseña para cada conexión.")
+    return ""
+  }
 
   PanelSectionHeader {
     width: parent.width
@@ -66,8 +79,18 @@ Column {
   }
 
   Note {
+    visible: root.status.conflict !== true
+    text: root.t("En el instalador elige Windows Pro, Education o Enterprise para usar Escritorio remoto. Windows Home carece de servidor RDP.")
+  }
+
+  Note {
     visible: root.status.installed === true
     text: root.t("Completa la instalación y crea tu cuenta en la consola local. En Windows activa Escritorio remoto para conectarte con FreeRDP.")
+  }
+
+  Note {
+    visible: root.status.installed === true
+    text: root.t("Abrir Windows usa las credenciales del llavero y apaga la VM al cerrar Escritorio remoto. Conéctate desde este panel para guardarlas.")
   }
 
   Note {
@@ -81,11 +104,19 @@ Column {
     spacing: root.spacing
 
     Button {
+      text: root.t("Abrir Windows")
+      bordered: true
+      foreground: root.fg
+      enabled: !root.busy && root.tool && !root.tool.rdpRunning
+      onClicked: root.tool.launchWindows()
+    }
+
+    Button {
       text: root.t(root.status.running ? "Abrir consola" : "Iniciar y abrir consola")
       bordered: true
       foreground: root.fg
       enabled: !root.busy
-      onClicked: root.run([root.status.running ? "console" : "launch"])
+      onClicked: root.run(root.status.running ? ["console"] : ["console", "--start"])
     }
 
     Button {
@@ -152,30 +183,34 @@ Column {
   }
 
   Column {
-    visible: root.status.installed === true && root.status.running === true
+    visible: root.status.installed === true
     width: parent.width
     spacing: root.spacing
 
+    Note {
+      visible: text !== ""
+      text: root.rdpBlockReason
+    }
     Field {
       id: user
+      visible: root.status.running === true
       placeholderText: root.t("Usuario de Windows")
     }
     Field {
       id: credential
+      visible: root.status.running === true
       placeholderText: root.t("Contraseña de Windows")
       password: true
     }
     Note {
-      text: root.t(root.status.keyring
-        ? "El llavero guarda la contraseña. Déjala vacía para usar la guardada."
-        : "Sin llavero disponible, escribe la contraseña para cada conexión.")
+      visible: root.status.running === true && root.status.keyring
+      text: root.t("El llavero guarda la contraseña. Déjala vacía para usar la guardada.")
     }
     Button {
       text: root.t("Conectar por RDP")
       bordered: true
       foreground: root.fg
-      enabled: root.status.rdpReady === true && root.tool !== null && !root.busy && !root.tool.rdpRunning && user.text.trim() !== ""
-        && (credential.text !== "" || root.status.keyring)
+      enabled: root.rdpBlockReason === ""
       onClicked: {
         var password = credential.text
         credential.text = ""

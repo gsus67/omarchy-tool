@@ -87,7 +87,7 @@ system_feed() {
   version=$(system_version) || return
   expected=$({ printf '%s\n' "$version"; system_hashes "$TOOL_DIR"; } | sha256sum) || return
   if ! system_use_installed || ! installed=$(sha256sum <"$sys/SOURCE") || [[ $installed != "$expected" ]]; then
-    system_run refresh </dev/null || return
+    system_run refresh </dev/null >&2 || return
   fi
   # The tree may have changed while waiting for authorization or the root lock.
   privileged_feed /usr/bin/bash "$sys/root.sh" --source-sha256 "${expected%% *}" "$@"

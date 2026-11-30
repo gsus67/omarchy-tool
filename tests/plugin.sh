@@ -4,8 +4,10 @@
 # Check expressions expand through eval, so their variables look unused.
 # shellcheck disable=SC2016,SC2034,SC2154
 
-# Run on its own (bash tests/plugin.sh), it runs the suite it belongs to.
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname -- "$0")/run.sh"; fi
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
+  exit 1
+fi
 
 # Omarchy's validator refuses any symlink inside a plugin folder, and
 # `omarchy plugin add|update` stop on it.

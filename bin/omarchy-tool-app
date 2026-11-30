@@ -17,6 +17,12 @@ case ${1:-open} in
     ;;
 esac
 
+# A package installed during this login may have missed graphical-session.target.
+# The existing user service starts once and can keep watching with the app closed.
+if [[ -f $tool_dir/.packaged && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  systemctl --user start --no-block omarchy-tool-session.service >/dev/null 2>&1 || :
+fi
+
 # A running instance answers; then there is nothing to start.
 if "$quickshell" ipc -p "$tool_dir" call omarchy-tool "$call" >/dev/null 2>&1; then
   exit 0

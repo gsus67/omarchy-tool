@@ -44,6 +44,20 @@ echo 'ok - new Windows share diagnostics are translated'
 jq -e '.en | .["Máquina virtual de Windows"] == "Windows VM" and .Instalar == "Install" and
   .Desinstalar == "Uninstall" and .["Añadir"] == "Add" and .Quitar == "Remove"' "$repo/i18n/messages.json" >/dev/null
 echo 'ok - Windows VM and button labels are localized'
+jq -e '.en | .["Windows se está iniciando o Escritorio remoto aún no está activado."] == "Windows is starting or Remote Desktop is still disabled." and
+  .["Escribe el usuario de Windows."] == "Enter the Windows username." and
+  .["Sin llavero disponible, escribe la contraseña para cada conexión."] == "With no keyring available, enter the password each time you connect." and
+  .["No se pudo guardar la contraseña de Escritorio remoto en el llavero."] == "Could not save the Remote Desktop password in the keyring." and
+  .["Ya hay una sesión de Escritorio remoto abierta."] == "A Remote Desktop session is already open." and
+  .["Abrir Windows"] == "Open Windows" and
+  .["Cuando termine la instalación de Windows, usa una vez el botón Conectar por RDP de Omarchy Tool."] == "After Windows Setup finishes, click Connect via RDP in Omarchy Tool once." and
+  .["Iniciar y abrir consola"] == "Start and open console" and
+  (.["Otra conexión de Escritorio remoto tomó el control. Windows sigue encendido."] | contains("Windows is still running.")) and
+  (.["No se apagó Windows automáticamente. Consola: http://127.0.0.1:8006/."] | contains("http://127.0.0.1:8006/")) and
+  .["Espera a que termine la operación en curso."] == "Wait for the current operation to finish." and
+  (.["En el instalador elige Windows Pro, Education o Enterprise para usar Escritorio remoto. Windows Home carece de servidor RDP."] | contains("Windows Home")) and
+  (.["No se pudo abrir la consola en http://127.0.0.1:8006/. Instala Chromium o configura un navegador predeterminado."] | contains("Install Chromium"))' "$repo/i18n/messages.json" >/dev/null
+echo 'ok - Windows setup, console and RDP guidance is localized'
 # shellcheck disable=SC2016 # The child shell expands its own arguments.
 env -u LC_ALL LC_MESSAGES=es bash -c 'source "$1/bin/i18n.sh"; [[ $(tool_text "Keeping %1 because another package depends on it." icoutils) == "Se conserva icoutils porque otro paquete depende de él." ]]' _ "$repo"
 echo 'ok - package retention warning is translated'
@@ -55,6 +69,28 @@ export WINEPREFIX="$work/prefix" OMARCHY_TOOL_PROTON_SAVES_DIR="$work/copies" OM
 [[ $(env -u LC_ALL -u LC_MESSAGES LANG=es_MX.UTF-8 "$repo/bin/omarchy-tool" exe-proton saves-save 2>&1 >/dev/null) == "omarchy-tool: cierra Proton antes de guardar o cargar" ]]
 [[ $(LC_ALL=C.UTF-8 "$repo/bin/omarchy-tool" exe-proton saves-list | jq -r '.groups[0].name') == "Mi Juego" ]]
 echo 'ok - save errors are translated; user folder names are unchanged'
+
+mkdir -p "$work/disk-tiles-bin" "$work/state/disk-tiles"
+printf '#!/bin/bash\nexit 0\n' >"$work/disk-tiles-bin/notify-send"
+chmod 700 "$work/disk-tiles-bin/notify-send"
+export PATH="$work/disk-tiles-bin:$PATH"
+disk_tiles_error() {
+  local output
+  if output=$("$@" XDG_DATA_HOME=relative "$repo/bin/omarchy-tool" disk-tiles enable 2>&1); then
+    return 1
+  fi
+  printf '%s\n' "$output"
+}
+[[ $(disk_tiles_error env LC_ALL=C.UTF-8 LC_MESSAGES=es) == $'Disk tiles: XDG paths must be absolute\nomarchy-tool: could not enable Disk tiles' ]]
+[[ $(disk_tiles_error env -u LC_ALL -u LC_MESSAGES LANG=es_MX.UTF-8) == $'Discos en mosaicos: Las rutas XDG deben ser absolutas\nomarchy-tool: no se pudo activar Discos en mosaicos' ]]
+cp "$repo/bin/disk-tiles.py" "$work/state/disk-tiles/manage.py"
+cp "$repo/i18n/messages.json" "$work/state/messages.json"
+if cached_error=$(env -u LC_ALL -u LC_MESSAGES LANG=es_MX.UTF-8 XDG_DATA_HOME=relative \
+  python3 "$work/state/disk-tiles/manage.py" probe "$work/state/disk-tiles" 2>&1); then
+  exit 1
+fi
+[[ $cached_error == 'Discos en mosaicos: Las rutas XDG deben ser absolutas' ]]
+echo 'ok - Disk tiles CLI errors and the cached helper use the selected language'
 
 mkdir -p "$work/cleanup-temp" "$work/cleanup-cache/Mi Caché" "$work/cleanup-proc/self" "$work/cleanup-core" "$work/cleanup-journal" "$work/cleanup-run" "$work/fake-tools"
 : >"$work/cleanup-proc/self/mountinfo"

@@ -1,5 +1,10 @@
 # shellcheck shell=bash
 # Sourced by run.sh: Proton's user-session lifecycle, no real package/session IO.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
+  exit 1
+fi
+
 ep() { "$tool" status | jq -r ".modules[\"exe-proton\"]$1"; }
 proton_state="$OMARCHY_TOOL_STATE_DIR/exe-proton"
 proton_entry="$OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool-run-exe.desktop"
@@ -77,6 +82,9 @@ cat >"$work/quiet-bin/systemctl" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$*" >>"$OMARCHY_TOOL_TEST_SYSTEMCTL_LOG"
 case "$*" in
+  '--user show --property=Version --value')
+    [[ ${OMARCHY_TOOL_TEST_USER_SYSTEMD_FAIL:-} != true ]] || exit 1
+    echo 259 ;;
   '--user show omarchy-tool-exe-proton-prepare.service --property=LoadState --value')
     if [[ -f $OMARCHY_TOOL_TEST_UNIT ]]; then echo loaded; else echo not-found; exit 1; fi ;;
   '--user stop omarchy-tool-exe-proton-prepare.service')
@@ -111,12 +119,30 @@ text/plain=editor.desktop;
 MIME
 cp "$XDG_CONFIG_HOME/mimeapps.list" "$work/mime-original"
 check "exe-proton registered and starts disabled/applied" '"$tool" modules | grep -x exe-proton >/dev/null && [[ $(ep .enabled) == false && $(ep .applied) == true ]]'
-check "exe-proton refuses missing multilib with a Spanish explanation" '! "$tool" exe-proton enable 2>"$work/proton-error" && grep -q "multilib no está habilitado" "$work/proton-error" && [[ ! -e $OMARCHY_TOOL_TEST_UMU && ! -e $proton_entry && ! -e $proton_state/umu-installed ]]'
+check "exe-proton refuses missing multilib before requesting privilege or changing state" \
+  '! "$tool" exe-proton enable 2>"$work/proton-error" && grep -q "multilib no está habilitado" "$work/proton-error" && [[ $(ep .enabled) == false && $(ep .applied) == true && ! -e $OMARCHY_TOOL_TEST_PRIV_LOG && ! -e $OMARCHY_TOOL_TEST_UMU && ! -e $proton_entry && ! -e $proton_state ]]'
 touch "$OMARCHY_TOOL_TEST_MULTILIB"
-check "exe-proton cancelled privilege keeps defaults untouched" '! OMARCHY_TOOL_PRIV=false "$tool" exe-proton apply 2>/dev/null && cmp -s "$XDG_CONFIG_HOME/mimeapps.list" "$work/mime-original"'
-check "exe-proton failed package install does not claim it" '! OMARCHY_TOOL_TEST_PACMAN_FAIL=install "$tool" exe-proton apply 2>/dev/null && [[ ! -f $proton_state/umu-installed && ! -e $proton_entry ]]'
+check "exe-proton requires a systemd user session to prepare GE-Proton" \
+  '! LC_ALL=C.UTF-8 OMARCHY_TOOL_TEST_USER_SYSTEMD_FAIL=true "$tool" exe-proton enable 2>"$work/proton-error" && grep -qF "Start a systemd user session" "$work/proton-error" && [[ $(ep .enabled) == false && ! -e $OMARCHY_TOOL_TEST_PRIV_LOG && ! -e $proton_state ]]'
+mkdir -p "$work/proton-fail-bin"
+cat >"$work/proton-fail-bin/install" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$@" >>"$OMARCHY_TOOL_TEST_INSTALL_LOG"
+[[ $4 != */"$OMARCHY_TOOL_TEST_INSTALL_FAIL" ]] || exit 1
+exec /usr/bin/install "$@"
+FAKE
+chmod +x "$work/proton-fail-bin/install"
+export OMARCHY_TOOL_TEST_INSTALL_LOG="$work/proton-install.log"
+for install_failure in privileged.sh localize.sh; do
+  : >"$OMARCHY_TOOL_TEST_INSTALL_LOG"
+  check "exe-proton stops at a failed $install_failure uninstaller copy" \
+    '! PATH="$work/proton-fail-bin:$PATH" OMARCHY_TOOL_TEST_INSTALL_FAIL="$install_failure" "$tool" exe-proton enable 2>/dev/null && [[ $(ep .enabled) == false && ! -e $proton_state && ! -e $OMARCHY_TOOL_TEST_PRIV_LOG ]] && ! grep -Eq "/(messages.json|run-exe.sh)$" "$OMARCHY_TOOL_TEST_INSTALL_LOG"'
+done
+unset OMARCHY_TOOL_TEST_INSTALL_LOG
+check "exe-proton cancelled privilege leaves the module disabled and keeps defaults untouched" '! OMARCHY_TOOL_PRIV=false "$tool" exe-proton enable 2>/dev/null && [[ $(ep .enabled) == false ]] && cmp -s "$XDG_CONFIG_HOME/mimeapps.list" "$work/mime-original"'
+check "exe-proton failed package install leaves the module disabled without claiming the package" '! OMARCHY_TOOL_TEST_PACMAN_FAIL=install "$tool" exe-proton enable 2>/dev/null && [[ $(ep .enabled) == false && ! -f $proton_state/umu-installed && ! -e $proton_entry ]]'
 priv_before=$(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG")
-"$tool" exe-proton apply
+"$tool" exe-proton enable
 check "exe-proton installs missing umu in exactly one privileged call" '[[ $(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG") == $((priv_before + 1)) && -f $proton_state/umu-installed ]] && grep -qx -- "-S --needed --noconfirm umu-launcher" "$OMARCHY_TOOL_TEST_PACMAN_LOG"'
 check "exe-proton installs the versioned runner as an executable user copy" 'cmp -s "$repo/bin/run-exe.sh" "$proton_state/run-exe" && [[ $(stat -c %a "$proton_state/run-exe") == 755 && $(stat -c %u "$proton_state/run-exe") == "$EUID" ]]'
 check "exe-proton desktop quotes a state path with spaces and all five MIME types" 'grep -qxF "Exec=/usr/bin/bash \"$proton_state/run-exe\" %f" "$proton_entry" && grep -qxF "NoDisplay=true" "$proton_entry" && grep -qxF "MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-msi;application/x-ms-installer;" "$proton_entry"'
@@ -124,6 +150,10 @@ check "exe-proton enables all MIME defaults and saves distinct/empty predecessor
 check "exe-proton schedules detached preparation without executing umu in panel" 'grep -qxF -- --user "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" && grep -qxF -- --no-block "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" && grep -qxF -- --collect "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" && grep -qxF -- --unit=omarchy-tool-exe-proton-prepare "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" && grep -qxF "$proton_state/prepare.sh" "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" && grep -qxF "$HOME/.local/share/umu/default" "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" && [[ ! -e $OMARCHY_TOOL_TEST_UMU_LOG ]]'
 cp "$proton_state/defaults.json" "$work/defaults-original"
 cp "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" "$work/systemd-original"
+rm -f -- "$OMARCHY_TOOL_TEST_UMU" "$OMARCHY_TOOL_TEST_MULTILIB"
+check "exe-proton failed reapply preserves the enabled choice and installed handler" \
+  '! "$tool" exe-proton apply 2>"$work/proton-error" && grep -q "multilib no está habilitado" "$work/proton-error" && [[ $(ep .enabled) == true && -f $proton_entry ]] && cmp -s "$proton_state/defaults.json" "$work/defaults-original"'
+touch "$OMARCHY_TOOL_TEST_UMU" "$OMARCHY_TOOL_TEST_MULTILIB"
 check "exe-proton repeated apply keeps original defaults and schedules only once" 'OMARCHY_TOOL_PRIV=false "$tool" exe-proton apply && cmp -s "$proton_state/defaults.json" "$work/defaults-original" && cmp -s "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" "$work/systemd-original"'
 rm -f "$proton_entry"
 check "exe-proton reapply repairs missing desktop without privilege" 'OMARCHY_TOOL_PRIV=false "$tool" exe-proton apply && [[ -f $proton_entry ]]'
@@ -145,12 +175,17 @@ check "exe-proton disable is idempotent without privilege" 'OMARCHY_TOOL_PRIV=fa
 touch "$OMARCHY_TOOL_TEST_UMU"
 mkdir -p "$UMU_FOLDERS_PATH/umu/compatibilitytools/GE-Proton-existing"
 cp "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" "$work/systemd-original"
-check "exe-proton keeps existing umu, skips GE-Proton download and asks no password" 'OMARCHY_TOOL_PRIV=false "$tool" exe-proton enable && [[ ! -e $proton_state/umu-installed && ! -e $proton_state/downloaded && ! -e $proton_state/queued ]] && cmp -s "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" "$work/systemd-original"'
+rm -f -- "$OMARCHY_TOOL_TEST_MULTILIB"
+check "exe-proton uses existing umu and GE-Proton without multilib or systemd preparation" 'OMARCHY_TOOL_TEST_USER_SYSTEMD_FAIL=true OMARCHY_TOOL_PRIV=false "$tool" exe-proton enable && [[ ! -e $proton_state/umu-installed && ! -e $proton_state/downloaded && ! -e $proton_state/queued ]] && cmp -s "$OMARCHY_TOOL_TEST_SYSTEMD_LOG" "$work/systemd-original"'
+touch "$OMARCHY_TOOL_TEST_MULTILIB"
 "$tool" exe-proton disable
 check "exe-proton does not remove a pre-existing package or GE-Proton" '[[ -f $OMARCHY_TOOL_TEST_UMU && -d $UMU_FOLDERS_PATH/umu/compatibilitytools/GE-Proton-existing ]]'
-check "exe-proton partial MIME failure retains the entire original snapshot" '! OMARCHY_TOOL_TEST_MIME_FAIL=application/x-msdownload "$tool" exe-proton enable 2>/dev/null && [[ $(jq -r ".[\"application/x-msi\"]" "$proton_state/defaults.json") == old-msi.desktop ]]'
-"$tool" exe-proton disable
-check "exe-proton partial MIME failure can be disabled with all defaults restored" '[[ $(xdg-mime query default application/x-ms-dos-executable) == old-exe.desktop && $(xdg-mime query default application/x-msi) == old-msi.desktop && -z $(xdg-mime query default application/x-msdownload) && ! -d $proton_state ]]'
+check "exe-proton partial MIME failure leaves the module disabled and retains the original snapshot" '! OMARCHY_TOOL_TEST_MIME_FAIL=application/x-msdownload "$tool" exe-proton enable 2>/dev/null && [[ $(ep .enabled) == false && $(jq -r ".[\"application/x-msi\"]" "$proton_state/defaults.json") == old-msi.desktop ]]'
+check "exe-proton apply leaves partial MIME associations alone" '"$tool" exe-proton apply && [[ -f $proton_entry && $(xdg-mime query default application/x-ms-dos-executable) == omarchy-tool-run-exe.desktop ]]'
+check "exe-proton can explicitly disable partial setup and retain cleanup on error" \
+  '! OMARCHY_TOOL_TEST_MIME_FAIL=application/x-msi "$tool" exe-proton disable 2>/dev/null && [[ -f $proton_state/defaults.json ]]'
+check "exe-proton apply retries explicit cleanup and restores all MIME defaults" \
+  '"$tool" exe-proton apply && [[ $(xdg-mime query default application/x-ms-dos-executable) == old-exe.desktop && $(xdg-mime query default application/x-msi) == old-msi.desktop && -z $(xdg-mime query default application/x-msdownload) && ! -d $proton_state ]]'
 # Exact legacy reference, embedded so the .ref files can be removed.
 mkdir -p "$HOME/.local/bin" "$XDG_DATA_HOME/applications"
 cat >"$HOME/.local/bin/run-exe" <<'LEGACY'
@@ -193,14 +228,21 @@ check "exe-proton does not restore the deleted manual handler" '[[ -z $(xdg-mime
 # Failed scheduling/preparation/removal is recoverable without losing ownership.
 rm -rf "$UMU_FOLDERS_PATH/umu/compatibilitytools/GE-Proton-existing"
 rm -f "$OMARCHY_TOOL_TEST_UMU"
-check "exe-proton failed background scheduling is reported and retryable" '! OMARCHY_TOOL_TEST_SYSTEMD_FAIL=true "$tool" exe-proton enable 2>/dev/null && [[ ! -e $proton_state/queued && -f $proton_state/umu-installed ]]'
-"$tool" exe-proton apply
+check "exe-proton failed background scheduling leaves the module disabled and is retryable" '! OMARCHY_TOOL_TEST_SYSTEMD_FAIL=true "$tool" exe-proton enable 2>/dev/null && [[ $(ep .enabled) == false && ! -e $proton_state/queued && -f $proton_state/umu-installed ]]'
+cp -a -- "$proton_state" "$work/proton-failed-state"
+cp -- "$OMARCHY_TOOL_TEST_PRIV_LOG" "$work/proton-priv-before-apply"
+cp -- "$XDG_CONFIG_HOME/mimeapps.list" "$work/proton-mime-before-apply"
+check "apply preserves failed Proton setup and makes no privileged request" \
+  '"$tool" apply && [[ $(ep .enabled) == false && -f $proton_entry && -f $OMARCHY_TOOL_TEST_UMU ]] && cmp -s "$OMARCHY_TOOL_TEST_PRIV_LOG" "$work/proton-priv-before-apply" && cmp -s "$XDG_CONFIG_HOME/mimeapps.list" "$work/proton-mime-before-apply" && diff -qr -- "$work/proton-failed-state" "$proton_state"'
+check "retrying Proton setup after apply reuses the owned package" \
+  '"$tool" exe-proton enable && [[ $(ep .enabled) == true && -f $proton_state/umu-installed ]] && cmp -s "$OMARCHY_TOOL_TEST_PRIV_LOG" "$work/proton-priv-before-apply"'
 check "exe-proton failed wineboot still records its download and notifies failure" '! OMARCHY_TOOL_TEST_WINEBOOT_FAIL=true bash "$proton_state/prepare.sh" "$HOME/.local/share/umu/default" && [[ -s $proton_state/downloaded ]] && grep -q "No se pudo preparar GE-Proton" "$OMARCHY_TOOL_TEST_NOTIFY_LOG"'
 check "exe-proton failed stop keeps state, entry and package" '! OMARCHY_TOOL_TEST_STOP_FAIL=true "$tool" exe-proton disable 2>/dev/null && [[ -f $proton_state/umu-installed && -f $proton_entry && -f $OMARCHY_TOOL_TEST_UMU ]]'
 check "exe-proton failed package removal keeps ownership for retry" '! OMARCHY_TOOL_TEST_PACMAN_FAIL=remove "$tool" exe-proton apply 2>/dev/null && [[ -f $proton_state/umu-installed ]]'
 "$tool" exe-proton apply
 check "exe-proton apply retries removal and keeps prefix after failed preparation" '[[ ! -d $proton_state && -f $HOME/.local/share/umu/default/drive_c/saves && ! -e $UMU_FOLDERS_PATH/Steam/compatibilitytools.d/GE-Proton-test ]]'
-"$tool" exe-proton enable
+check "exe-proton partial setup retains its owned package for uninstall" \
+  '! OMARCHY_TOOL_TEST_MIME_FAIL=application/x-msi "$tool" exe-proton enable 2>/dev/null && [[ $(ep .enabled) == false && -f $proton_entry && -f $proton_state/umu-installed ]]'
 # The copy must work after the repository disappears: no TOOL_DIR dependency.
 check "exe-proton copied uninstall cancellation retains ownership" '! OMARCHY_TOOL_PRIV=false bash "$OMARCHY_TOOL_STATE_DIR/uninstall.sh" "$work/missing-plugin" && [[ -d $proton_state && -f $proton_state/umu-installed ]]'
 priv_before=$(wc -l <"$OMARCHY_TOOL_TEST_PRIV_LOG")

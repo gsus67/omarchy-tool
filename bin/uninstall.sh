@@ -109,6 +109,10 @@ if [[ -r $WINDOWS_VM_DIR/owner && $(<"$WINDOWS_VM_DIR/owner") == "$EUID" ]]; the
     esac
   fi
 fi
+if [[ $own_vm == true || -f $state_dir/windows-vm.secret-stored ]] && ! windows_vm_keyring_lock "$runtime"; then
+  printf '%s\n' "$(tool_text 'Espera a que termine la operación con el llavero de Windows.')" >&2
+  exit 1
+fi
 if system_package_owned "$state_dir/exe-icons.icoutils-installed"; then flags+=(--owned-icoutils); fi
 if system_package_owned "$state_dir/exe-proton/umu-installed"; then flags+=(--owned-umu); fi
 if [[ -e $sys || -L $sys || -f $state_dir/compose.applied || -f $state_dir/windows-disks.applied ||
@@ -128,14 +132,18 @@ if [[ $own_vm == true || -f $state_dir/windows-vm.secret-stored ]]; then
     exit 1
   fi
 fi
-if [[ $own_vm == true ]]; then rm -f -- "$vm_desktop" || exit 1; fi
+rm -f -- "$vm_desktop" "$(windows_vm_icon_path)" || exit 1
 
 # The cached Proton cleanup may predate the protected helpers. Remove its
 # ownership marker before invoking its user-session cleanup.
 rm -f -- "${OMARCHY_TOOL_THUMBNAILERS_DIR:-$data_home/thumbnailers}/omarchy-tool-exe.thumbnailer"
 if [[ -d $state_dir/exe-proton ]]; then
   rm -f -- "$state_dir/exe-proton/umu-installed" || exit 1
-  bash "$state_dir/exe-proton/cleanup.sh" || exit 1
+  # Setup copies cleanup.sh before changing MIME defaults or queuing GE-Proton.
+  if [[ -f $state_dir/exe-proton/cleanup.sh || -e $state_dir/exe-proton/defaults.json ||
+        -e $state_dir/exe-proton/queued || -e $state_dir/exe-proton/downloaded ]]; then
+    bash "$state_dir/exe-proton/cleanup.sh" || exit 1
+  fi
 fi
 
 # The extension and bookmark are user-owned; keep the ledger on any failure.

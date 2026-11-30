@@ -4,8 +4,10 @@
 # Check expressions expand through eval, so their variables look unused.
 # shellcheck disable=SC2016,SC2034,SC2154
 
-# Run on its own (bash tests/package.sh), it runs the suite it belongs to.
-if [[ ${BASH_SOURCE[0]} == "$0" ]]; then exec bash "$(dirname -- "$0")/run.sh"; fi
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
+  exit 1
+fi
 
 pkgbuild_bin="$work/pkgbuild-bin"
 mkdir -p -- "$pkgbuild_bin"
@@ -80,6 +82,8 @@ check "package: commands on PATH lead into the tree" \
   '[[ $(readlink -f "$pkgroot/usr/bin/omarchy-tool") == "$pkgshare/bin/omarchy-tool" && $(readlink -f "$pkgroot/usr/bin/omarchy-tool-app") == "$pkgshare/bin/omarchy-tool-app" ]]'
 check "package: desktop entry and license are installed" \
   '[[ $(stat -c %a "$pkgroot/usr/share/applications/omarchy-tool.desktop") == 644 && -f $pkgroot/usr/share/licenses/omarchy-tool/LICENSE ]]'
+check "package: includes the Windows desktop icon" \
+  'cmp -- "$repo/windows/omarchy-tool-windows.svg" "$pkgshare/windows/omarchy-tool-windows.svg"'
 check "package: status through /usr/bin says package" \
   'arch_run "$pkgroot/usr/bin/omarchy-tool" status | jq -e ".platform == {omarchy: false, install: \"package\"}" >/dev/null'
 
@@ -106,21 +110,31 @@ pkgbuild_ver=$(bash -c 'source "$1" && printf "%s" "$pkgver"' _ "$repo/packaging
 check "package: PKGBUILD version follows the manifest" \
   '[[ -n $pkgbuild_ver && $pkgbuild_ver == $(jq -r .version "$repo/manifest.json") ]]'
 check "package: PKGBUILD declares what the tool needs" \
-  'bash -c '\''source "$1" && [[ $arch == any && " ${depends[*]} " == *" quickshell "* && " ${depends[*]} " == *" jq "* && " ${depends[*]} " == *" polkit "* && " ${depends[*]} " == *" hyprland "* && " ${optdepends[*]} " == *"hyprpolkitagent"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
+  'bash -c '\''source "$1" && [[ $arch == any ]] || exit 1
+    for dep in quickshell jq polkit hyprland hyprpolkitagent glib2 chromium nautilus nautilus-python gtk4 libadwaita xdg-utils libnotify pacman-contrib gnome-keyring libsecret; do
+      [[ " ${depends[*]} " == *" $dep "* ]] || exit 1
+    done'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: ships Windows VM helpers, page and optional packages" \
-  '[[ -f $pkgshare/bin/windows-vm.sh && -f $pkgshare/modules/WindowsVm.qml ]] && bash -c '\''source "$1" && [[ "${optdepends[*]}" == *"docker:"* && "${optdepends[*]}" == *"docker-compose:"* && "${optdepends[*]}" == *"freerdp:"* && "${optdepends[*]}" == *"libsecret:"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
+  '[[ -f $pkgshare/bin/windows-vm.sh && -f $pkgshare/bin/windows-vm-rdp-session.py && -f $pkgshare/modules/WindowsVm.qml ]] && bash -c '\''source "$1" && [[ "${optdepends[*]}" == *"docker:"* && "${optdepends[*]}" == *"docker-compose:"* && "${optdepends[*]}" == *"nftables:"* && "${optdepends[*]}" == *"freerdp:"* && "${optdepends[*]}" != *"libsecret:"* && "${optdepends[*]}" != *"gnome-keyring:"* ]]'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: packaging files parse" \
   'bash -n "$repo/packaging/PKGBUILD" && bash -n "$repo/packaging/omarchy-tool.install" && bash -n "$repo/packaging/build.sh" && bash -n "$repo/packaging/stage.sh"'
 for readme in README.md README.es.md; do
   check "docs: $readme explains the PKGBUILD install and the window shortcut" \
     "grep -q 'packaging/PKGBUILD' \"\$repo/$readme\" && grep -q 'omarchy-tool-app toggle' \"\$repo/$readme\" && grep -q 'omarchy-tool uninstall' \"\$repo/$readme\""
-  check "docs: $readme clones the package version" \
-    'grep -Fq -- "\`v$pkgbuild_ver\`" "$repo/$readme" && grep -Fxq -- "git clone --branch v$pkgbuild_ver https://github.com/gsus67/omarchy-tool.git" "$repo/$readme"'
+  check "docs: $readme documents the version, the session service and cloning the default branch" \
+    'grep -Fq -- "**$pkgbuild_ver**" "$repo/$readme" && grep -Fxq -- "git clone https://github.com/gsus67/omarchy-tool.git" "$repo/$readme" && grep -Fq -- "systemctl --user start omarchy-tool-session.service" "$repo/$readme"'
 done
 check "docs: the manifest describes both systems" \
   'jq -e ".description | test(\"Arch Linux \\\\(Hyprland\\\\)\")" "$repo/manifest.json" >/dev/null'
 check "package: installs the session service for Hyprland graphical logins" \
   'unit="$pkgroot/usr/lib/systemd/user/omarchy-tool-session.service"; [[ $(readlink "${unit%/*}/graphical-session.target.wants/${unit##*/}") == ../omarchy-tool-session.service ]] && grep -qx "ExecStart=/usr/bin/omarchy-tool session" "$unit" && grep -qx "ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE" "$unit" && grep -qx "After=wayland-session-waitenv.service" "$unit"'
+cat >"$pkgbuild_bin/systemctl" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$*" >"$PKG_SESSION_LOG"
+FAKE
+chmod 700 -- "$pkgbuild_bin/systemctl"
+check "package: opening in the current Hyprland session starts the user service" \
+  'PATH="$pkgbuild_bin:$PATH" PKG_SESSION_LOG="$work/pkg-session" HYPRLAND_INSTANCE_SIGNATURE=hypr-test OMARCHY_TOOL_QUICKSHELL=/usr/bin/true "$pkgroot/usr/bin/omarchy-tool-app" && grep -qx -- "--user start --no-block omarchy-tool-session.service" "$work/pkg-session"'
 
 # Run the pacman scriptlet, replacing commands that could touch the host.
 # The removing user's custom XDG, other homes, and checkouts are unknowable

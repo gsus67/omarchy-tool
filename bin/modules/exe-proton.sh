@@ -12,43 +12,77 @@ exe_proton_adoptable() {
 }
 
 exe_proton_apply() {
-  local compat version present=false status=0
-  if ! exe_proton_enabled; then
-    if [[ -d $EXE_PROTON_STATE ]]; then
-      bash "$TOOL_DIR/bin/exe-proton-cleanup.sh" "$EXE_PROTON_STATE" "$TOOL_DIR" ||
-        fail 'no se pudo desactivar Proton'
-    fi
-    return 0
+  if exe_proton_enabled; then
+    exe_proton_install
+  elif [[ -d $EXE_PROTON_STATE && $(config_get '.modules["exe-proton"].installPending // false') != true ]]; then
+    bash "$TOOL_DIR/bin/exe-proton-cleanup.sh" "$EXE_PROTON_STATE" "$TOOL_DIR" ||
+      fail 'no se pudo desactivar Proton'
   fi
-  mkdir -p -- "$EXE_PROTON_STATE"
-  install_uninstaller
-  rm -f -- "$EXE_PROTON_STATE/package.sh"
-  install -m 0644 -- "$TOOL_DIR/bin/exe-proton-mime.py" "$EXE_PROTON_STATE/mime.py"
-  install -m 0644 -- "$TOOL_DIR/bin/exe-proton-cleanup.sh" "$EXE_PROTON_STATE/cleanup.sh"
-  install -m 0644 -- "$TOOL_DIR/bin/exe-proton-prepare.sh" "$EXE_PROTON_STATE/prepare.sh"
-  install -m 0755 -- "$TOOL_DIR/bin/run-exe.sh" "$EXE_PROTON_STATE/run-exe"
+}
+
+exe_proton_install() {
+  local repositories compat version install_umu=false prepare=true status=0
+  local -a compat_dirs
+  command -v xdg-mime >/dev/null || fail 'Instala xdg-utils para configurar los tipos MIME de Windows.'
+  command -v pacman >/dev/null || fail 'Instala pacman y vuelve a intentarlo.'
   if ! pacman -Q umu-launcher >/dev/null 2>&1; then
-    system_run proton-package install || status=$?
-    if pacman -Q umu-launcher >/dev/null 2>&1; then
-      system_mark_package "$EXE_PROTON_STATE/umu-installed" || fail 'no se pudo instalar umu-launcher'
+    install_umu=true
+    command -v pacman-conf >/dev/null || fail 'Instala pacman y vuelve a intentarlo.'
+    repositories=$(pacman-conf --repo-list) || fail 'No se pudo leer la lista de repositorios. Revisa la configuración de pacman.'
+    grep -qxF multilib <<<"$repositories" ||
+      fail 'El repositorio multilib no está habilitado. Habilítalo antes de activar este módulo.'
+  fi
+
+  # Preserve the original directories across reapply for download ownership.
+  if [[ -f $EXE_PROTON_STATE/compat-dirs ]]; then
+    mapfile -t compat_dirs <"$EXE_PROTON_STATE/compat-dirs" || return
+  else
+    compat="${UMU_FOLDERS_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}}"
+    compat_dirs=("$compat/umu/compatibilitytools" "$compat/Steam/compatibilitytools.d")
+  fi
+  if [[ -f $EXE_PROTON_STATE/queued ]]; then
+    prepare=false
+  else
+    for compat in "${compat_dirs[@]}"; do
+      for version in "$compat"/GE-Proton*; do
+        if [[ -d $version ]]; then
+          prepare=false
+          break 2
+        fi
+      done
+    done
+  fi
+  if [[ $prepare == true ]]; then
+    if ! command -v systemd-run >/dev/null || ! systemctl --user show --property=Version --value >/dev/null 2>&1; then
+      fail 'Inicia una sesión de usuario de systemd para preparar GE-Proton.'
     fi
+  fi
+
+  install_uninstaller || return
+  # Record the install intent before changing state. Disabled modules without
+  # this flag can still have an uninstall to retry, including older installs.
+  if ! exe_proton_enabled; then
+    config_update '.modules["exe-proton"].installPending = true'
+  fi
+  mkdir -p -- "$EXE_PROTON_STATE" || return
+  rm -f -- "$EXE_PROTON_STATE/package.sh" || return
+  install -m 0644 -- "$TOOL_DIR/bin/exe-proton-cleanup.sh" "$EXE_PROTON_STATE/cleanup.sh" || return
+  install -m 0644 -- "$TOOL_DIR/bin/exe-proton-mime.py" "$EXE_PROTON_STATE/mime.py" || return
+  install -m 0644 -- "$TOOL_DIR/bin/exe-proton-prepare.sh" "$EXE_PROTON_STATE/prepare.sh" || return
+  install -m 0755 -- "$TOOL_DIR/bin/run-exe.sh" "$EXE_PROTON_STATE/run-exe" || return
+  if [[ $install_umu == true ]]; then
+    system_run proton-package install || status=$?
+    pacman -Q umu-launcher >/dev/null 2>&1 || fail 'no se pudo instalar umu-launcher'
+    system_mark_package "$EXE_PROTON_STATE/umu-installed" || fail 'no se pudo instalar umu-launcher'
     ((status == 0)) || fail 'no se pudo instalar umu-launcher'
   fi
   python3 "$EXE_PROTON_STATE/mime.py" apply "$EXE_PROTON_STATE" || fail 'no se pudieron configurar los tipos MIME de Windows'
 
-  # umu's GE-Proton token installs versioned builds in Steam's directory;
-  # newer umu tool aliases can also live in umu/compatibilitytools.
   if [[ ! -f $EXE_PROTON_STATE/compat-dirs ]]; then
-    compat="${UMU_FOLDERS_PATH:-${XDG_DATA_HOME:-$HOME/.local/share}}"
-    printf '%s\n' "$compat/umu/compatibilitytools" "$compat/Steam/compatibilitytools.d" >"$EXE_PROTON_STATE/compat-dirs"
+    printf '%s\n' "${compat_dirs[@]}" >"$EXE_PROTON_STATE/compat-dirs" || return
   fi
-  while IFS= read -r compat; do
-    for version in "$compat"/GE-Proton*; do
-      [[ -d $version ]] && present=true
-    done
-  done <"$EXE_PROTON_STATE/compat-dirs"
-  if [[ $present == false && ! -f $EXE_PROTON_STATE/queued ]]; then
-    touch -- "$EXE_PROTON_STATE/queued"
+  if [[ $prepare == true ]]; then
+    touch -- "$EXE_PROTON_STATE/queued" || return
     if ! systemd-run --user --collect --no-block --unit=omarchy-tool-exe-proton-prepare \
       --property=KillMode=control-group --expand-environment=no \
       --setenv="HOME=$HOME" --setenv="PATH=$PATH" \
@@ -79,12 +113,13 @@ exe_proton_status() {
 }
 
 exe_proton_enable() {
-  config_update '.modules["exe-proton"].enabled = true'
-  exe_proton_apply
+  # Keep the previous choice on failure and retain any ownership data for retry.
+  exe_proton_install
+  config_update '.modules["exe-proton"] |= (.enabled = true | del(.installPending))'
 }
 
 exe_proton_disable() {
-  config_update '.modules["exe-proton"].enabled = false'
+  config_update '.modules["exe-proton"] |= (.enabled = false | del(.installPending))'
   exe_proton_apply
 }
 

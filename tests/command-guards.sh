@@ -1,6 +1,11 @@
 # shellcheck shell=bash
 # Sourced by tests that launch the backend. Fixture bins can precede these
 # guards, but every PATH used to run the backend must retain the guards.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  printf '%s\n' 'Run this test with bash tests/run.sh.' >&2
+  exit 1
+fi
+
 test_guard_init() {
   local command
   if ((EUID == 0)); then

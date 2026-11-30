@@ -338,17 +338,17 @@ cmd_status() {
 # Keep a copy of the uninstaller outside the plugin folder: once `omarchy
 # plugin remove` deletes the folder, this copy is what cleans up.
 install_uninstaller() {
-  mkdir -p -- "$STATE_DIR"
-  install -m 0644 -- "$TOOL_DIR/bin/"{privileged,shell-integration,system-helpers,system-trust,windows-vm-paths}.sh "$STATE_DIR/"
-  install -m 0755 -- "$TOOL_DIR/bin/uninstall.sh" "$STATE_DIR/uninstall.sh"
-  install_helper_i18n
+  mkdir -p -- "$STATE_DIR" || return
+  install -m 0644 -- "$TOOL_DIR/bin/"{privileged,shell-integration,system-helpers,system-trust,windows-vm-paths}.sh "$STATE_DIR/" || return
+  install -m 0755 -- "$TOOL_DIR/bin/uninstall.sh" "$STATE_DIR/uninstall.sh" || return
+  install_helper_i18n || return
 }
 
 install_helper_i18n() {
-  mkdir -p -- "$STATE_DIR"
-  install -m 0644 -- "$TOOL_DIR/bin/i18n.sh" "$STATE_DIR/i18n.sh"
-  install -m 0644 -- "$TOOL_DIR/bin/localize.sh" "$STATE_DIR/localize.sh"
-  install -m 0644 -- "$TOOL_DIR/i18n/messages.json" "$STATE_DIR/messages.json"
+  mkdir -p -- "$STATE_DIR" || return
+  install -m 0644 -- "$TOOL_DIR/bin/i18n.sh" "$STATE_DIR/i18n.sh" || return
+  install -m 0644 -- "$TOOL_DIR/bin/localize.sh" "$STATE_DIR/localize.sh" || return
+  install -m 0644 -- "$TOOL_DIR/i18n/messages.json" "$STATE_DIR/messages.json" || return
 }
 
 # The launcher a desktop entry's Exec line runs, unquoted as install_app_entry
@@ -479,6 +479,7 @@ cmd_install() {
     shell_app_entry "$SHELL_JSON" install "$(jq -r .id "$TOOL_DIR/manifest.json")"
   fi
   menu_entry_remove
+  windows_vm_apply
 }
 
 cmd_session() {
@@ -542,7 +543,7 @@ main() {
       [[ ${1:-} == reinstall && $# == 1 ]] || fail 'usage: omarchy-tool system-helpers reinstall'
       system_run reinstall || fail 'No se pudieron reinstalar los ayudantes protegidos.'
       ;;
-    integrations) install_app_entry && menu_entry_remove && hotkeys_sync ;;
+    integrations) install_app_entry && menu_entry_remove && hotkeys_sync && windows_vm_apply ;;
     self-update) cmd_self_update ;;
     modules) module_names ;;
     version | --version) echo "$TOOL_VERSION" ;;

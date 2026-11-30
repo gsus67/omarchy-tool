@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.gsus67.omarchy-tool",
   "name": "Omarchy Tool",
-  "version": "0.0.45",
+  "version": "0.0.46",
   "author": "Omarchy Tool contributors",
   "license": "MIT",
   "description": "Toolbox for Omarchy and Arch Linux (Hyprland). Set up a Windows VM on Arch, share disks and pass USB devices into Windows, enable WebHID for browser device configurators, and manage installed Omarchy plugins.",

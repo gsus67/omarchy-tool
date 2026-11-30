@@ -56,6 +56,46 @@ def function(source, name):
 
 @unittest.skipUnless(shutil.which("node"), "Node is required to execute QML JavaScript (installed in CI)")
 class OperationFeedback(unittest.TestCase):
+    def test_windows_vm_explains_when_rdp_is_unavailable(self):
+        page = (ROOT / "modules" / "WindowsVm.qml").read_text()
+        self.assertIn("readonly property string rdpBlockReason: rdpUnavailableReason()", page)
+        self.assertIn('visible: text !== ""\n      text: root.rdpBlockReason', page)
+        self.assertIn('enabled: root.rdpBlockReason === ""', page)
+        program = """
+const assert = require('node:assert/strict');
+const root = {t: s => s, status: {}, tool: {rdpRunning: false}, busy: false};
+const user = {text: '   '};
+const credential = {text: ''};
+""" + function(page, "rdpUnavailableReason") + """
+root.status = {rdpClient: false, running: true, rdpReady: true};
+assert.match(root.rdpUnavailableReason(), /FreeRDP/);
+root.status = {rdpClient: true, running: false, rdpReady: false};
+assert.match(root.rdpUnavailableReason(), /Inicia Windows/);
+root.status.running = true;
+assert.match(root.rdpUnavailableReason(), /iniciando.*Escritorio remoto/);
+root.status.rdpReady = true;
+assert.match(root.rdpUnavailableReason(), /Escribe el usuario/);
+user.text = 'WindowsUser';
+assert.match(root.rdpUnavailableReason(), /Sin llavero disponible/);
+credential.text = 'password';
+assert.equal(root.rdpUnavailableReason(), '');
+credential.text = '';
+root.status.keyring = true;
+assert.equal(root.rdpUnavailableReason(), '');
+root.tool.rdpRunning = true;
+assert.match(root.rdpUnavailableReason(), /sesión de Escritorio remoto abierta/);
+root.tool.rdpRunning = false;
+root.busy = true;
+assert.match(root.rdpUnavailableReason(), /operación en curso/);
+root.busy = false;
+root.tool = null;
+assert.match(root.rdpUnavailableReason(), /no está disponible/);
+"""
+        result = subprocess.run(  # noqa: S603
+            [shutil.which("node"), "-e", program], capture_output=True, text=True, timeout=10
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     def test_windows_vm_install_requires_space_for_disk_and_download(self):
         page = (ROOT / "modules" / "WindowsVm.qml").read_text()
         space = re.search(r"readonly property int spaceNeeded: ([^\n]+)", page).group(1)

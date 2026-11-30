@@ -3,29 +3,25 @@
 # pkgver follows manifest.json's version; tests/package.sh checks they match.
 
 pkgname=omarchy-tool
-pkgver=0.0.45
+pkgver=0.0.46
 pkgrel=1
 pkgdesc='Switchable system tools for Omarchy and Arch Linux (Hyprland)'
 arch=(any)
 url='https://github.com/gsus67/omarchy-tool'
 license=(MIT)
-depends=(bash coreutils jq quickshell polkit socat acl systemd hyprland python util-linux)
+depends=(
+  bash coreutils jq quickshell polkit hyprpolkitagent socat acl systemd hyprland
+  python util-linux glib2 chromium nautilus nautilus-python gtk4 libadwaita
+  xdg-utils libnotify pacman-contrib iproute2 gnome-keyring libsecret
+)
 optdepends=(
-  'hyprpolkitagent: password prompts outside Omarchy'
   'networkmanager: network-ip'
-  'nautilus: disk-tiles'
-  'nautilus-python: disk-tiles'
-  'gtk4: disk-tiles'
-  'libadwaita: disk-tiles'
   'icoutils: exe-icons'
   'umu-launcher: exe-proton'
-  'libnotify: notifications outside Omarchy'
-  'xdg-utils: opening folders and links'
   'docker: Windows VM'
   'docker-compose: Windows VM'
   'nftables: Windows VM console firewall'
   'freerdp: Windows Remote Desktop'
-  'libsecret: Windows VM credential storage'
 )
 install=omarchy-tool.install
 

@@ -4,12 +4,11 @@
 _omarchy_tool_tips() {
   cat <<'EOF'
 ==> omarchy-tool: open it from the app launcher or with `omarchy-tool-app`.
-==> Outside Omarchy, password prompts need a polkit agent:
-      pacman -S hyprpolkitagent   (and start it with Hyprland)
+==> In a running Hyprland/UWSM session, opening the app starts the user service.
+==> To start it manually as your desktop user:
+      systemctl --user start omarchy-tool-session.service
 ==> A keyboard shortcut for the window (hyprland.conf):
       bind = SUPER ALT, T, exec, omarchy-tool-app toggle
-==> Start the session service now:
-      systemctl --user start omarchy-tool-session.service
 ==> Before removing the package, run `omarchy-tool uninstall` as your user.
 EOF
 }

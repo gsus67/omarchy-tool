@@ -162,6 +162,18 @@ failures=0
 pass() { echo "ok   - $1"; }
 bad() { echo "FAIL - $1"; failures=$((failures + 1)); }
 check() { if eval "$2"; then pass "$1"; else bad "$1"; fi; }
+
+# Exercise direct invocation in isolation, including the old run.sh redirects.
+direct_tests="$work/direct-tests"
+mkdir -p "$direct_tests/scripts" "$direct_tests/home" "$direct_tests/cwd"
+printf '%s\n' ': > unexpected-suite-run' >"$direct_tests/scripts/run.sh"
+mapfile -t sourced_tests < <(sed -n 's@^source "\$repo/tests/\([^\"]*\.sh\)"$@\1@p' "$repo/tests/run.sh")
+for sourced_test in "${sourced_tests[@]}"; do
+  cp -- "$repo/tests/$sourced_test" "$direct_tests/scripts/"
+  check "$sourced_test rejects direct invocation without writing" \
+    '! (cd "$direct_tests/cwd" && env -i PATH="$PATH" HOME="$direct_tests/home" TMPDIR="$direct_tests/cwd" bash -eu -- "$direct_tests/scripts/$sourced_test") 2>"$direct_tests/error" && grep -Fxq "Run this test with bash tests/run.sh." "$direct_tests/error" && [[ -z $(find "$direct_tests/home" "$direct_tests/cwd" -mindepth 1 -print -quit) ]]'
+done
+
 # Wait up to 5 s for a background command to log a line matching $2 in $1.
 wait_for() {
   local _

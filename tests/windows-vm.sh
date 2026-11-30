@@ -41,6 +41,28 @@ esac
 if [[ ${VM_TEST_SWAP_SOURCE:-0} == 1 ]]; then
   sed -i '1c 0.0.44' "$OMARCHY_TOOL_SYSTEM_DIR/SOURCE"
 fi
+if [[ ${VM_TEST_AUTH_RECOVERY:-0} == 1 && ${5:-} == windows-vm && ${6:-} == write-compose ]]; then
+  printf 'write-compose\n' >>"$VM_TEST_WORK/auth"
+  if [[ ! -f $VM_TEST_WORK/agent ]]; then
+    printf '%s\n' 'Error executing command as another user: No authentication agent found.' >&2
+    exit 127
+  fi
+fi
+if [[ ${VM_TEST_CANCEL_STOP:-0} == 1 && ${5:-} == windows-vm && ${6:-} == down ]]; then
+  exit 126
+fi
+if [[ ${VM_TEST_RDP_DURING_STOP:-0} == 1 && ${5:-} == windows-vm && ${6:-} == down ]]; then
+  touch "$VM_TEST_WORK/other-rdp"
+fi
+if [[ ${5:-} == windows-vm && ${6:-} == down && ${7:-} == --after-rdp ]]; then
+  case ${VM_TEST_RUN_DURING_STOP:-} in
+    gone) rm -f -- "$VM_TEST_WORK/qemu-run" "$VM_TEST_WORK/container" ;;
+    replaced) printf '23456\n' >"$VM_TEST_WORK/qemu-run" ;;
+  esac
+fi
+if [[ ${VM_TEST_NOISY_START:-0} == 1 && ${3:-} == -- && ${4:-} == install ]]; then
+  printf 'Helper refreshed\n'
+fi
 printf '%s\n' "$*" >>"$VM_TEST_WORK/argv"
 exec "$@"
 FAKE
@@ -48,9 +70,9 @@ cat >"$work/bin/pacman" <<'FAKE'
 #!/bin/bash
 set -eu
 case $1 in
-  -Q) [[ $2 == docker || -f $VM_TEST_WORK/packages ]] ;;
-  -S) [[ $* == '-S --needed --noconfirm docker-compose freerdp nftables' ]] && touch "$VM_TEST_WORK/packages" ;;
-  -R) [[ $* == '-R --noconfirm docker-compose freerdp nftables' ]] && rm "$VM_TEST_WORK/packages" ;;
+  -Q) [[ ${VM_TEST_PREINSTALLED:-0} == 1 || -f $VM_TEST_WORK/packages ]] ;;
+  -S) [[ $* == '-S --needed --noconfirm docker docker-compose freerdp nftables' ]] && touch "$VM_TEST_WORK/packages" ;;
+  -R) [[ $* == '-R --noconfirm docker docker-compose freerdp nftables' ]] && rm "$VM_TEST_WORK/packages" ;;
   *) exit 77 ;;
 esac
 FAKE
@@ -66,6 +88,9 @@ cat >"$work/bin/systemctl" <<'FAKE'
 #!/bin/bash
 set -eu
 case $* in
+  '--user start hyprpolkitagent.service')
+    printf 'start agent\n' >>"$VM_TEST_WORK/auth"
+    touch "$VM_TEST_WORK/agent" ;;
   'enable --now docker.socket'|'daemon-reload') ;;
   'enable --quiet omarchy-tool-windows-firewall.service')
     grep -Fxq 'ExecStart=/usr/bin/bash /usr/local/lib/omarchy-tool/root.sh windows-vm firewall-boot' \
@@ -135,11 +160,12 @@ printf '%s\n' "$*" >>"$VM_TEST_WORK/argv"
 [[ $7 == --env-file && $8 == /dev/null ]]
 case $9 in
   up)
+    if [[ ${VM_TEST_NOISY_START:-0} == 1 ]]; then printf 'Container starting\n'; fi
     [[ -f $VM_TEST_WORK/firewall-enabled && -f $VM_TEST_WORK/firewall-table && -f $OMARCHY_TOOL_VM_RUN/ready ]]
     grep -Fxq '    restart: "no"' "$6"
     grep -Fxq '      com.docker.network.bridge.name: ot-windows' "$6"
     grep -Fxq '          create_host_path: false' "$6"
-    [[ $(sed -n '/^    ports:$/,/^    volumes:$/p' "$6" | sed '1d;$d') == \
+    [[ $(awk '/^    ports:$/ { ports = 1; next } ports && /^    [^ ]/ { exit } ports { print }' "$6") == \
        $'      - "127.0.0.1:8006:8006"\n      - "127.0.0.1:3389:3389/tcp"\n      - "127.0.0.1:3389:3389/udp"' ]]
     if [[ -n ${VM_TEST_EMPTY_ON_UP:-} ]]; then
       unlink -- "$VM_TEST_EMPTY_ON_UP/keep"
@@ -159,21 +185,74 @@ else
   exec /usr/bin/findmnt "$@"
 fi
 FAKE
-cat >"$work/bin/xdg-open" <<'FAKE'
+cat >"$work/bin/gio" <<'FAKE'
 #!/bin/bash
-exit 0
+[[ $# == 2 && $1 == open && $2 == 'http://127.0.0.1:8006/?resize=scale' ]] || exit 77
+printf '%s\n' "$2" >>"$VM_TEST_WORK/browser"
+exit "${VM_TEST_BROWSER_RC:-0}"
+FAKE
+cat >"$work/bin/notify-send" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "${@: -1}" >>"$VM_TEST_WORK/notices"
+FAKE
+cat >"$work/bin/busctl" <<'FAKE'
+#!/bin/bash
+case $* in
+  '--user --full --no-legend --no-pager list')
+    case ${VM_TEST_SECRET_SERVICE:-absent} in
+      active) printf '%s\n' 'org.freedesktop.secrets 123 gnome-keyring-d gsus :1.3 - - -' ;;
+      activatable) printf '%s\n' 'org.freedesktop.secrets - - - (activatable) - - -' ;;
+      absent) printf '%s\n' 'org.freedesktop.secrets.Other - - - (activatable) - - -' ;;
+    esac ;;
+  '--user --json=short call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service SearchItems a{ss} 1 service omarchy-tool-windows')
+    printf '%s\n' '{"type":"aoao","data":[[],["/org/freedesktop/secrets/item/1"]]}' ;;
+  '--user --json=short get-property org.freedesktop.secrets /org/freedesktop/secrets/item/1 org.freedesktop.Secret.Item Attributes')
+    printf '%s\n' '{"type":"a{ss}","data":{"service":"omarchy-tool-windows","account":"Tester"}}' ;;
+  *) exit 1 ;;
+esac
+FAKE
+cat >"$work/bin/ss" <<'FAKE'
+#!/bin/bash
+[[ $* == '-Hnt state established ( dst 127.0.0.1 and dport = :3389 )' ]] || exit 77
+if [[ -f $VM_TEST_WORK/other-rdp ]]; then VM_TEST_OTHER_RDP=active; fi
+case ${VM_TEST_OTHER_RDP:-} in
+  active) printf '%s\n' '0 0 127.0.0.1:49152 127.0.0.1:3389' ;;
+  error) exit 1 ;;
+esac
+FAKE
+cat >"$work/bin/timeout" <<'FAKE'
+#!/bin/bash
+args=("$@")
+while [[ ${1:-} == -* ]]; do
+  case $1 in -k|--kill-after) shift ;; esac
+  shift
+done
+if [[ ${2:-} == secret-tool && ${3:-} =~ ^(lookup|store|clear)$ ]]; then
+  [[ $1 =~ ^[0-9]+$ ]] && (( $1 >= 120 )) || {
+    printf '%s\n' "$3 has only $1 seconds for the keyring prompt" >>"$VM_TEST_WORK/short-secret-timeout"
+    exit 1
+  }
+fi
+exec /usr/bin/timeout "${args[@]}"
 FAKE
 cat >"$work/bin/secret-tool" <<'FAKE'
 #!/bin/bash
 set -eu
 [[ ! -v vm_password ]]
+[[ ${previous_password:-} != 'fixture secret with spaces!' ]]
 printf '%s\n' "$*" >>"$VM_TEST_WORK/argv"
+if [[ ${VM_TEST_SECRET_HOLD:-} == "$1" ]]; then
+  trap 'touch "$VM_TEST_WORK/secret-canceled"; exit 143' TERM
+  printf '%s\n' "$BASHPID" >"$VM_TEST_WORK/secret-held"
+  while [[ ! -e $VM_TEST_WORK/release-secret ]]; do sleep 0.02; done
+fi
 value=''
 case $1 in
   lookup) [[ -f $VM_TEST_WORK/vault ]] && printf '%s\n' 'fixture secret with spaces!' ;;
   store)
     IFS= read -r value || [[ -n $value ]]
     [[ $value == 'fixture secret with spaces!' ]]
+    [[ ${VM_TEST_STORE_FAIL:-0} == 0 ]]
     touch "$VM_TEST_WORK/vault"
     ;;
   clear) [[ ${VM_TEST_CLEAR_FAIL:-0} == 0 ]] && rm -f "$VM_TEST_WORK/vault" ;;
@@ -183,20 +262,38 @@ FAKE
 cat >"$work/bin/xfreerdp3" <<'FAKE'
 #!/bin/bash
 set -eu
+[[ ${WLOG_APPENDER:-} == CONSOLE && ${WLOG_LEVEL:-} == OFF ]]
+[[ ! -v WLOG_PREFIX ]]
 [[ ! -v vm_password ]]
 [[ $* == /args-from:stdin ]]
 printf '%s\n' "$*" >>"$VM_TEST_WORK/argv"
 mapfile -t arguments
 [[ ${arguments[0]} == /u:Tester && ${arguments[1]} == '/p:fixture secret with spaces!' &&
    ${arguments[2]} == /v:127.0.0.1:3389 && ${arguments[3]} == /cert:tofu && ${arguments[4]} == /sec:nla ]]
+for argument in "${arguments[@]}"; do [[ $argument != /log-filters:* ]]; done
 touch "$VM_TEST_WORK/rdp"
+if [[ ${WLOG_FILTER:-} == com.freerdp.core.rdp:DEBUG,com.freerdp.client.x11:TRACE && ${VM_TEST_RDP_ACTIVATE:-1} == 1 ]]; then
+  printf '%s\n' '[12:34:56:789] [1:2] [DEBUG][com.freerdp.core.rdp] - [rdp_client_transition_to_state]: CONNECTION_STATE_FINALIZATION_CLIENT_FONT_MAP --> CONNECTION_STATE_ACTIVE'
+fi
 case ${VM_TEST_RDP_ACTION:-} in
+  hold)
+    touch "$VM_TEST_WORK/rdp-held"
+    while [[ ! -e $VM_TEST_WORK/release-rdp ]]; do sleep 0.02; done ;;
   add-usb) bash "${VM_TEST_TOOL%/*}/compose-edit.sh" --usb-bus live ;;
+  other-rdp) touch "$VM_TEST_WORK/other-rdp" ;;
+  guest-shutdown)
+    rm -f -- "$VM_TEST_WORK/qemu-run" "$VM_TEST_WORK/container" "$OMARCHY_TOOL_VM_NET/ot-windows/brif/veth0" ;;
+  delayed-shutdown) touch "$VM_TEST_WORK/qemu-shutdown-pending" ;;
+  replace-run) printf '23456\n' >"$VM_TEST_WORK/qemu-run" ;;
   drop-usb) bash "${VM_TEST_TOOL%/*}/compose-edit.sh" ;;
   reinstall)
     "$VM_TEST_TOOL" windows-vm remove --keep-data
     "$VM_TEST_TOOL" windows-vm install 4 2 64 ;;
 esac
+if [[ ${VM_TEST_RDP_CLOSE_WINDOW:-1} == 1 ]]; then
+  printf '%s\n' '[12:34:56:789] [1:2] [TRACE][com.freerdp.client.x11] - [xf_event_ClientMessage]: Main window closed'
+fi
+if [[ -n ${VM_TEST_RDP_SIGNAL:-} ]]; then kill -s "$VM_TEST_RDP_SIGNAL" "$$"; fi
 exit "${VM_TEST_RDP_RC:-0}"
 FAKE
 chmod 700 "$work/bin/"*
@@ -204,6 +301,13 @@ tool="$repo/bin/omarchy-tool"
 export OMARCHY_TOOL_PRIV=pkexec VM_TEST_TOOL="$tool"
 
 "$tool" status | jq -e '.modules["windows-vm"] | .available and (.installed | not)' >/dev/null
+for service in active activatable absent; do
+  keyring=true
+  if [[ $service == absent ]]; then keyring=false; fi
+  VM_TEST_SECRET_SERVICE="$service" "$tool" status |
+    jq -e --argjson expected "$keyring" '.modules["windows-vm"].keyring == $expected' >/dev/null
+done
+[[ ! -s $work/argv ]]
 compose="$OMARCHY_TOOL_VM_DIR/docker-compose.yml"
 storage="$OMARCHY_TOOL_VM_DIR/storage"
 shared="$OMARCHY_TOOL_VM_DIR/users/$EUID/shared"
@@ -219,13 +323,28 @@ if "$tool" windows-vm install 4 2 64; then exit 1; fi
 [[ ! -e $compose && ! -e $work/packages ]]
 rm "$OMARCHY_TOOL_COMPOSE"
 printf 'foreign:other\n' >"$work/container"
-if "$tool" windows-vm install 4 2 64; then exit 1; fi
-[[ ! -e $compose ]]
+if VM_TEST_PREINSTALLED=1 "$tool" windows-vm install 4 2 64; then exit 1; fi
+[[ ! -e $compose && ! -e $work/packages ]]
 rm "$work/container"
 
 # Start with no protected helpers, even if the failed prepare installed them.
 rm -rf -- "$OMARCHY_TOOL_SYSTEM_DIR"
-env -u XDG_CONFIG_HOME "$tool" windows-vm install 4 2 64
+env -u XDG_CONFIG_HOME WAYLAND_DISPLAY=wayland-test VM_TEST_AUTH_RECOVERY=1 "$tool" windows-vm install 4 2 64
+diff -u <(printf '%s\n' write-compose 'start agent' write-compose) "$work/auth"
+desktop="$OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool-windows.desktop"
+icon="$XDG_DATA_HOME/icons/hicolor/scalable/apps/omarchy-tool-windows.svg"
+grep -Fx 'Name=Windows' "$desktop"
+grep -Fx 'Name[es]=Windows' "$desktop"
+grep -Fx 'Icon=omarchy-tool-windows' "$desktop"
+[[ -s $icon ]]
+if command -v desktop-file-validate >/dev/null; then desktop-file-validate "$desktop"; fi
+sed -i 's/^Name=Windows$/Name=Windows VM/' "$desktop"
+rm -- "$icon"
+"$tool" apply
+grep -Fxq 'Name=Windows' "$desktop"
+[[ -s $icon ]]
+[[ -f $work/packages ]]
+diff -u <(printf '%s\n' docker docker-compose freerdp nftables) "$OMARCHY_TOOL_VM_DIR/packages"
 
 # Model the dedicated bridge and redirect only the RDP probe to an accepted
 # loopback connection. Use pipes with identical stream behavior in sandboxes.
@@ -234,6 +353,13 @@ bridge="$OMARCHY_TOOL_VM_NET/ot-windows/brif"
 mkdir -p "$bridge" "$OMARCHY_TOOL_VM_NET/veth0/brport"
 cat >"$work/bin/python3" <<'FAKE'
 #!/bin/bash
+if [[ ${1:-} == -I && ${2:-} == */bin/windows-vm-rdp-ready.py && -v VM_TEST_READY_AFTER ]]; then
+  count=0
+  if [[ -f $VM_TEST_WORK/probe ]]; then count=$(<"$VM_TEST_WORK/probe"); fi
+  printf '%s\n' "$((++count))" >"$VM_TEST_WORK/probe"
+  ((VM_TEST_READY_AFTER > 0 && count >= VM_TEST_READY_AFTER))
+  exit
+fi
 if [[ ${1:-} != -I || ${2:-} != */bin/windows-vm-rdp-ready.py || ! -v VM_TEST_RDP_FD ]]; then
   exec /usr/bin/python3 "$@"
 fi
@@ -257,6 +383,12 @@ runpy.run_path(sys.argv[1], run_name="__main__")
 PY
 FAKE
 chmod 700 "$work/bin/python3"
+cat >"$work/bin/sleep" <<'FAKE'
+#!/bin/bash
+if [[ $* == 1 && -v VM_TEST_READY_AFTER && $VM_TEST_READY_AFTER != 0 ]]; then exit 0; fi
+exec /usr/bin/sleep "$@"
+FAKE
+chmod 700 "$work/bin/sleep"
 /usr/bin/python3 -I - "$tool" "$bridge" <<'PY'
 import json
 import os
@@ -298,7 +430,8 @@ def check(label, running, ready, response=b""):
         status = modules["windows-vm"]
         assert modules["usb-windows"]["vmRunning"] is False, label
         summary = "En marcha" if running else "Instalada"
-        assert status["installed"] and (status["running"], status["rdpReady"], status["summary"]) == (
+        assert status["installed"] and status["rdpClient"]
+        assert (status["running"], status["rdpReady"], status["summary"]) == (
             running, ready, summary), (label, status)
         assert sent.read(len(request)) == (request if running else b""), label
 
@@ -312,6 +445,43 @@ check("valid RDP confirm", True, True, confirm)
 port.unlink()
 check("stopped after removing the endpoint", False, False)
 PY
+# During the download there is a bridge endpoint and no QEMU PID. Run the
+# command also used by the desktop entry and require it to open the console.
+ln -s -- ../../veth0/brport "$bridge/veth0"
+before=$(wc -l <"$work/argv")
+failed=0
+if VM_TEST_BROWSER_RC=3 "$tool" windows-vm console 2>"$work/error" ||
+   ! grep -Fq 'http://127.0.0.1:8006/' "$work/error" ||
+   ! grep -Fq 'Install Chromium' "$work/error"; then
+  printf 'Console launch did not explain the missing browser\n' >&2
+  failed=1
+fi
+: >"$work/browser"
+VM_TEST_READY_AFTER=1 "$tool" windows-vm launch
+grep -Fq 'Connect via RDP in Omarchy Tool once' "$work/notices"
+if ! grep -Fxq 'http://127.0.0.1:8006/?resize=scale' "$work/browser" ||
+   [[ -e $work/probe || -e $work/rdp || -e $work/stopped ]] ||
+   tail -n "+$((before + 1))" "$work/argv" | grep -Fq -- '--env-file /dev/null up'; then
+  printf 'Launch during the download did not open the console without Compose up\n' >&2
+  failed=1
+fi
+((failed == 0))
+# A running container must also have its Compose mounts corrected if a disk disappears.
+export OMARCHY_TOOL_SHARE_BASES="$work/mnt"
+mkdir -- "$OMARCHY_TOOL_SHARE_BASES"
+missing_disk="$OMARCHY_TOOL_SHARE_BASES/disconnected disk"
+mkdir -m 700 -- "$missing_disk"
+bash "$repo/bin/compose-edit.sh" --share "$missing_disk"
+grep -Fq -- "$missing_disk" "$compose"
+rmdir -- "$missing_disk"
+before=$(wc -l <"$work/argv")
+if ! "$tool" windows-vm launch --no-rdp ||
+   grep -Fq -- "$missing_disk" "$compose" ||
+   ! tail -n "+$((before + 1))" "$work/argv" | grep -Fq -- '--env-file /dev/null up -d'; then
+  printf 'Launch did not remove the missing disk and restart the running container\n' >&2
+  exit 1
+fi
+rm -- "$bridge/veth0"
 unset OMARCHY_TOOL_VM_NET
 
 [[ ! -e $vm_cert && -f $certs/127.0.0.1_3390.pem && -f $certs/192.0.2.5_3389.pem ]]
@@ -391,10 +561,9 @@ tail -n "+$((before + 1))" "$work/argv" | awk '
   END { exit !started }
 '
 # A mounted extra can be empty even when the path and mount are valid.
-export OMARCHY_TOOL_SHARE_BASES="$work/mnt"
 disk2="$work/mnt/second disk"
 disk3="$work/mnt/third disk"
-mkdir -p -m 700 -- "$disk2" "$disk3"
+mkdir -m 700 -- "$disk2" "$disk3"
 bash "$repo/bin/compose-edit.sh" --share "$disk2" --share "$disk3"
 for disk in "$disk2" "$disk3"; do
   other=$disk3
@@ -410,6 +579,10 @@ for disk in "$disk2" "$disk3"; do
   [[ $(stat -c %a -- "$disk") == 700 && -z $(ls -A -- "$disk") ]]
   unlink -- "$other/keep"
 done
+rm -f -- "$work/notices" "$work/browser"
+if "$tool" windows-vm launch 2>"$work/error"; then exit 1; fi
+grep -Fq -- "The Windows VM share is empty: $disk2. Add a file or unshare it." "$work/notices"
+[[ ! -e $work/browser ]]
 cp -- "$compose" "$work/current-compose"
 sed 's|/bin/bash /run/omarchy-tool-firewall/start|/usr/bin/tini -s /run/entry.sh|' "$compose" >"$work/firewall-legacy-compose"
 cat "$work/firewall-legacy-compose" >"$compose"
@@ -472,9 +645,10 @@ if VM_TEST_SWAP_SOURCE=1 "$tool" windows-vm stop; then exit 1; fi
 [[ -f $work/stopped ]]
 if "$tool" windows-vm rdp Tester </dev/null; then exit 1; fi
 export OMARCHY_TOOL_VM_PID=23456
+export OMARCHY_TOOL_VM_STARTED=1234567890
 if printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_RC=132 "$tool" windows-vm rdp Tester --stdin; then exit 1; fi
 [[ ! -e $work/vault && ! -e $OMARCHY_TOOL_STATE_DIR/windows-vm.secret-stored ]]
-for rdp_failure in 1 145; do
+for rdp_failure in 1 146; do
   if printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_RC="$rdp_failure" "$tool" windows-vm rdp Tester --stdin 2>"$work/error"; then
     printf 'RDP exit %s was treated as success\n' "$rdp_failure" >&2
     exit 1
@@ -484,11 +658,12 @@ for rdp_failure in 1 145; do
 done
 # Changing the Compose file during RDP must not invalidate this installation.
 compose_inode=$(stat -c %i -- "$compose")
-printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_ACTION=add-usb VM_TEST_RDP_RC=12 "$tool" windows-vm rdp Tester --stdin
+printf '%s\n' 'fixture secret with spaces!' | WLOG_FILTER='com.freerdp:DEBUG' WLOG_PREFIX='untrusted' \
+  VM_TEST_RDP_ACTION=add-usb VM_TEST_RDP_RC=12 "$tool" windows-vm rdp Tester --stdin
 [[ $(stat -c %i -- "$compose") != "$compose_inode" ]]
 [[ -f $work/vault ]] || { printf 'Compose edit blocked storage in the keyring\n' >&2; exit 1; }
 compose_inode=$(stat -c %i -- "$compose")
-if VM_TEST_RDP_ACTION=drop-usb VM_TEST_RDP_RC=154 "$tool" windows-vm rdp Tester; then exit 1; fi
+if previous_password=inherited VM_TEST_RDP_ACTION=drop-usb VM_TEST_RDP_RC=154 "$tool" windows-vm rdp Tester; then exit 1; fi
 [[ $(stat -c %i -- "$compose") != "$compose_inode" ]]
 [[ ! -e $work/vault ]] || { printf 'Compose edit blocked removal from the keyring\n' >&2; exit 1; }
 touch "$storage/windows.img"
@@ -500,8 +675,316 @@ printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_ACTION=reinstall "$too
 # An older installation with no ID file can still store its credentials.
 rm -- "$install_stamp"
 printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_ACTION=add-usb "$tool" windows-vm rdp Tester --stdin
-"$tool" windows-vm rdp Tester
+WLOG_FILTER='' "$tool" windows-vm rdp Tester
 [[ -f $work/rdp && -f $work/vault ]]
+
+rm -f -- "$work/vault" "$OMARCHY_TOOL_STATE_DIR/windows-vm.secret-stored" "$work/notices"
+printf '%s\n' 'fixture secret with spaces!' | VM_TEST_STORE_FAIL=1 "$tool" windows-vm rdp Tester --stdin 2>"$work/error"
+grep -Fq 'Could not save the Remote Desktop password in the keyring.' "$work/error"
+grep -Fq 'Could not save the Remote Desktop password in the keyring.' "$work/notices"
+[[ ! -e $work/vault && ! -e $OMARCHY_TOOL_STATE_DIR/windows-vm.secret-stored ]]
+
+wait_for_keyring_prompt() {
+  local attempt
+  for ((attempt=0; attempt<200; attempt++)); do
+    [[ -s $work/secret-held ]] && return 0
+    sleep 0.02
+  done
+  printf 'The keyring prompt did not start\n' >&2
+  return 1
+}
+
+# A first-time store can wait for a keyring without blocking other mutations.
+# Removal must leave the installation alone until the store has finished.
+VM_TEST_SECRET_HOLD=store "$tool" windows-vm rdp Tester --stdin \
+  <<< 'fixture secret with spaces!' &
+session=$!
+wait_for_keyring_prompt
+flock -n "$XDG_RUNTIME_DIR/omarchy-tool.lock" true
+if /usr/bin/timeout 5 "$tool" windows-vm remove --keep-data 2>"$work/error"; then exit 1; fi
+grep -Fq 'Wait for the Windows keyring operation to finish.' "$work/error"
+[[ -f $compose && ! -e $work/vault ]]
+touch "$work/release-secret"
+wait "$session"
+[[ -f $work/vault && -f $OMARCHY_TOOL_STATE_DIR/windows-vm.secret-stored ]]
+
+# Canceling after RDP closes must also terminate a pending store.
+rm -f -- "$work/secret-held" "$work/release-secret" "$work/secret-canceled"
+VM_TEST_SECRET_HOLD=store "$tool" windows-vm rdp Tester --stdin \
+  <<< 'fixture secret with spaces!' >"$work/rdp-out" 2>"$work/error" &
+session=$!
+wait_for_keyring_prompt
+kill -TERM "$session"
+result=0
+wait "$session" || result=$?
+[[ $result == 143 && -e $work/secret-canceled && ! -s $work/rdp-out ]]
+grep -Fq 'Remote Desktop was canceled.' "$work/error"
+
+# The interactive credential wait is interruptible without starting FreeRDP.
+for signal in HUP INT TERM; do
+  rm -f -- "$work/secret-held" "$work/release-secret" "$work/secret-canceled" "$work/rdp"
+  env --default-signal=INT VM_TEST_SECRET_HOLD=lookup "$tool" windows-vm rdp Tester 2>"$work/error" &
+  session=$!
+  wait_for_keyring_prompt
+  flock -n "$XDG_RUNTIME_DIR/omarchy-tool.lock" true
+  kill -s "$signal" "$session"
+  case $signal in HUP) expected=129 ;; INT) expected=130 ;; TERM) expected=143 ;; esac
+  result=0
+  wait "$session" || result=$?
+  [[ $result == "$expected" && -e $work/secret-canceled && ! -e $work/rdp ]]
+  grep -Fq 'Remote Desktop was canceled.' "$work/error"
+done
+
+# A credential read against an old installation cannot start a new session.
+rm -f -- "$work/secret-held" "$work/secret-canceled"
+VM_TEST_SECRET_HOLD=lookup "$tool" windows-vm rdp Tester 2>"$work/error" &
+session=$!
+wait_for_keyring_prompt
+printf '%s\n' 'a new installation' >"$install_stamp"
+touch "$work/release-secret"
+if wait "$session"; then exit 1; fi
+grep -Fq 'The Windows VM changed during launch.' "$work/error"
+[[ ! -e $work/rdp ]]
+rm -f -- "$install_stamp" "$work/secret-held" "$work/release-secret"
+
+# The panel can save credentials after an activated session exits cleanly
+# without an X11 window-close event.
+marker="$OMARCHY_TOOL_STATE_DIR/windows-vm.secret-stored"
+rm -f -- "$work/vault" "$marker"
+printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_CLOSE_WINDOW=0 "$tool" windows-vm rdp Tester --stdin
+[[ -f $work/vault && -f $marker ]]
+
+# Activated sessions save credentials even when the client times out or is
+# displaced. Before activation those same codes cannot vouch for a password.
+for ending in 3 5; do
+  rm -f -- "$work/vault" "$marker"
+  if printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_RC="$ending" VM_TEST_RDP_ACTIVATE=0 \
+     "$tool" windows-vm rdp Tester --stdin 2>"$work/error"; then exit 1; fi
+  [[ ! -e $work/vault && ! -e $marker ]]
+  if printf '%s\n' 'fixture secret with spaces!' | VM_TEST_RDP_RC="$ending" \
+     "$tool" windows-vm rdp Tester --stdin 2>"$work/error"; then exit 1; fi
+  [[ -f $work/vault && -f $marker ]]
+done
+
+# Dockur hasn't written windows.boot yet. Only a negotiated response and a
+# usable keyring entry for this installation allow RDP.
+for fallback in stale legacy missing-password not-ready; do
+  cp -- "$marker" "$work/account"
+  case $fallback in
+    stale) printf '%s\n' Tester "$previous_install" >"$marker" ;;
+    legacy) printf '%s\n' Tester >"$marker" ;;
+    missing-password) mv -- "$work/vault" "$work/saved-vault" ;;
+  esac
+  rm -f -- "$work/probe" "$work/stopped" "$work/browser" "$work/notices" "$work/rdp"
+  readiness=1
+  if [[ $fallback == not-ready ]]; then readiness=2; fi
+  env -u LC_ALL LC_MESSAGES=es VM_TEST_READY_AFTER="$readiness" "$tool" windows-vm launch
+  [[ -s $work/browser && ! -e $work/rdp && ! -e $work/stopped ]]
+  grep -Fq 'Conectar por RDP de Omarchy Tool' "$work/notices"
+  case $fallback in
+    stale|legacy) [[ ! -e $work/probe ]] ;;
+    not-ready) [[ $(<"$work/probe") == 1 ]] ;;
+  esac
+  mv -- "$work/account" "$marker"
+  if [[ $fallback == missing-password ]]; then mv -- "$work/saved-vault" "$work/vault"; fi
+done
+rm -f -- "$work/probe" "$work/browser" "$work/rdp"
+before=$(wc -l <"$work/argv")
+VM_TEST_READY_AFTER=1 "$tool" windows-vm launch --keep-alive
+[[ -f $work/rdp && ! -e $work/browser && ! -e $work/stopped && $(<"$work/probe") == 1 ]]
+[[ $(tail -n "+$((before + 1))" "$work/argv" | grep -c '^lookup ') == 1 ]]
+[[ ! -e $work/short-secret-timeout ]]
+
+# The desktop launch path waits for the guest once Dockur reports disk boot.
+# Both FreeRDP's activation and an ordinary session ending are required to stop.
+touch "$storage/windows.boot"
+: >"$OMARCHY_TOOL_STATE_DIR/windows-vm.secret-stored"
+export VM_TEST_READY_AFTER=3
+rm -f -- "$work/probe" "$work/stopped" "$work/browser" "$work/rdp"
+rm -f -- "$bridge/veth0"
+before=$(wc -l <"$work/argv")
+sed -i '1c 0.0.44' "$OMARCHY_TOOL_SYSTEM_DIR/SOURCE"
+VM_TEST_NOISY_START=1 "$tool" windows-vm launch >"$work/launch-out"
+[[ ! -s $work/launch-out ]]
+[[ -f $work/rdp && -f $work/stopped && ! -e $work/browser && $(<"$work/probe") == 3 ]]
+tail -n "+$((before + 1))" "$work/argv" | grep -F -- '--env-file /dev/null up -d' >/dev/null
+ln -s -- ../../veth0/brport "$bridge/veth0"
+export OMARCHY_TOOL_VM_NET="$work/net"
+diff -u <(printf '%s\n' Tester "legacy:$(stat -c '%d:%i' -- "$OMARCHY_TOOL_VM_DIR/owner")") "$marker"
+rm -- "$work/probe" "$work/stopped" "$work/rdp"
+: >"$marker"
+VM_TEST_RDP_CLOSE_WINDOW=0 "$tool" windows-vm launch --keep-alive
+[[ -f $work/rdp && ! -e $work/stopped && ! -e $work/browser ]]
+diff -u <(printf '%s\n' Tester "legacy:$(stat -c '%d:%i' -- "$OMARCHY_TOOL_VM_DIR/owner")") "$marker"
+rm -- "$work/probe" "$work/rdp"
+"$tool" windows-vm launch --no-rdp
+[[ ! -e $work/probe && ! -e $work/rdp && ! -e $work/browser && ! -e $work/stopped ]]
+
+vm_launch_failure() {
+  local notice=$1
+  shift
+  rm -f -- "$work/probe" "$work/stopped" "$work/browser" "$work/notices" "$work/rdp" "$work/other-rdp"
+  if env "$@" "$tool" windows-vm launch 2>"$work/error"; then
+    printf 'Windows launch unexpectedly succeeded\n' >&2
+    return 1
+  fi
+  [[ ! -e $work/stopped && -s $work/browser ]]
+  grep -Fq -- "$notice" "$work/notices"
+}
+vm_launch_failure 'Could not connect via RDP.' VM_TEST_RDP_ACTIVATE=0
+vm_launch_failure 'Could not connect via RDP.' VM_TEST_RDP_ACTIVATE=0 VM_TEST_RDP_RC=146
+vm_launch_failure 'Could not connect via RDP.' VM_TEST_RDP_RC=146
+for signal in SEGV ABRT KILL; do
+  vm_launch_failure 'Could not connect via RDP.' VM_TEST_RDP_SIGNAL="$signal" VM_TEST_RDP_CLOSE_WINDOW=0
+done
+vm_launch_failure 'Remote Desktop was canceled.' VM_TEST_RDP_SIGNAL=TERM VM_TEST_RDP_CLOSE_WINDOW=0
+vm_launch_failure 'Remote Desktop was canceled.' VM_TEST_RDP_RC=145
+vm_launch_failure 'Another Remote Desktop connection took over' VM_TEST_RDP_RC=5
+vm_launch_failure 'Remote Desktop closed due to inactivity.' VM_TEST_RDP_RC=3
+vm_launch_failure 'A Remote Desktop session is already open.' VM_TEST_OTHER_RDP=active
+[[ ! -e $work/rdp ]]
+vm_launch_failure 'A Remote Desktop session is already open.' VM_TEST_RDP_ACTION=other-rdp
+[[ -e $work/rdp ]]
+vm_launch_failure 'Could not check for other Remote Desktop connections.' VM_TEST_OTHER_RDP=error
+vm_launch_failure 'Windows is still running.' VM_TEST_CANCEL_STOP=1
+vm_launch_failure 'Could not shut down Windows.' VM_TEST_RDP_DURING_STOP=1
+(
+  # Advance the wait's clock through simulated fast and slow probes.
+  # shellcheck source=bin/modules/windows-vm.sh
+  source "$repo/bin/modules/windows-vm.sh"
+  for latency in 0 1; do
+    SECONDS=0
+    windows_vm_rdp_ready() {
+      SECONDS=$((SECONDS + latency))
+      return 1
+    }
+    sleep() { SECONDS=$((SECONDS + $1)); }
+    if windows_vm_wait_rdp || ((SECONDS < 150 || SECONDS > 153)); then
+      printf 'RDP wait with latency %s lasted %s simulated seconds\n' "$latency" "$SECONDS" >&2
+      exit 1
+    fi
+  done
+)
+vm_launch_failure 'Windows sigue encendido.' LC_ALL=es_ES.UTF-8 VM_TEST_RDP_RC=145
+mkdir "$work/no-rdp-client"
+find /usr/bin -maxdepth 1 -mindepth 1 ! -name xfreerdp3 -exec ln -s -t "$work/no-rdp-client" -- {} +
+mv -- "$work/bin/xfreerdp3" "$work/rdp-client"
+vm_launch_failure 'Install FreeRDP' PATH="$work/bin:$test_guard_dir:$work/no-rdp-client"
+[[ ! -e $work/probe && ! -e $work/rdp ]]
+mv -- "$work/rdp-client" "$work/bin/xfreerdp3"
+
+cat >"$work/bin/pgrep" <<'FAKE'
+#!/bin/bash
+[[ -f $VM_TEST_WORK/qemu-run ]] || exit 1
+cat -- "$VM_TEST_WORK/qemu-run"
+# QEMU is still present on the first check after the client exits.
+if [[ -e $VM_TEST_WORK/qemu-shutdown-pending ]]; then
+  brif="$OMARCHY_TOOL_VM_NET/ot-windows/brif"
+  rm -f -- "$VM_TEST_WORK"/{qemu-shutdown-pending,qemu-run,container} "$brif/veth0"
+fi
+FAKE
+chmod 700 "$work/bin/pgrep"
+for ending in 0 1 11 146; do
+  rm -f -- "$work/probe" "$work/stopped" "$work/browser" "$work/notices"
+  printf '12345\n' >"$work/qemu-run"
+  touch "$work/container"
+  action=delayed-shutdown
+  close_window=0
+  if [[ $ending == 11 ]]; then action=guest-shutdown; fi
+  if [[ $ending == 146 ]]; then close_window=1; fi
+  env -u OMARCHY_TOOL_VM_PID VM_TEST_RDP_ACTION="$action" VM_TEST_RDP_RC="$ending" \
+    VM_TEST_RDP_CLOSE_WINDOW="$close_window" "$tool" windows-vm launch
+  [[ ! -e $work/stopped && ! -e $work/browser && ! -e $work/notices && ! -e $work/container ]]
+  ln -s -- ../../veth0/brport "$bridge/veth0"
+done
+printf '12345\n' >"$work/qemu-run"
+touch "$work/container"
+vm_launch_failure 'Could not connect via RDP.' -u OMARCHY_TOOL_VM_PID \
+  VM_TEST_RDP_ACTION=guest-shutdown VM_TEST_RDP_ACTIVATE=0 VM_TEST_RDP_CLOSE_WINDOW=0
+[[ -f $work/rdp && ! -e $work/qemu-run && ! -e $work/container ]]
+ln -s -- ../../veth0/brport "$bridge/veth0"
+touch "$work/container"
+# A session that activated can end from inside Windows while QEMU stays up.
+for ending in 0 1 2 11 12 146; do
+  rm -f -- "$work/probe" "$work/stopped" "$work/browser" "$work/notices"
+  printf '12345\n' >"$work/qemu-run"
+  if ! env -u OMARCHY_TOOL_VM_PID VM_TEST_RDP_RC="$ending" VM_TEST_RDP_CLOSE_WINDOW=0 \
+    "$tool" windows-vm launch >"$work/launch-out" 2>"$work/error"; then
+    printf 'Windows launch failed after an active session ended with FreeRDP exit %s\n' "$ending" >&2
+    cat -- "$work/error" >&2
+    exit 1
+  fi
+  [[ $(<"$work/qemu-run") == 12345 && -e $work/container ]]
+  [[ ! -e $work/stopped && ! -e $work/browser && ! -e $work/notices ]]
+  [[ ! -s $work/launch-out && ! -s $work/error ]]
+done
+printf '12345\n' >"$work/qemu-run"
+vm_launch_failure 'The Windows VM changed during launch.' -u OMARCHY_TOOL_VM_PID \
+  VM_TEST_RDP_ACTION=replace-run VM_TEST_RDP_RC=146 VM_TEST_RDP_CLOSE_WINDOW=0
+[[ $(<"$work/qemu-run") == 23456 && ! -e $work/stopped ]]
+for ending in 0 146; do
+  printf '12345\n' >"$work/qemu-run"
+  vm_launch_failure 'The Windows VM changed during launch.' -u OMARCHY_TOOL_VM_PID \
+    VM_TEST_RDP_ACTION=replace-run VM_TEST_RDP_RC="$ending"
+  [[ $(<"$work/qemu-run") == 23456 && ! -e $work/stopped ]]
+done
+printf '12345\n' >"$work/qemu-run"
+vm_launch_failure 'The Windows VM changed during launch.' -u OMARCHY_TOOL_VM_PID VM_TEST_RUN_DURING_STOP=replaced
+[[ $(<"$work/qemu-run") == 23456 && ! -e $work/stopped ]]
+rm -f -- "$work/probe" "$work/browser" "$work/notices"
+printf '12345\n' >"$work/qemu-run"
+env -u OMARCHY_TOOL_VM_PID VM_TEST_RUN_DURING_STOP=gone "$tool" windows-vm launch
+[[ ! -e $work/stopped && ! -e $work/browser && ! -e $work/notices ]]
+rm -- "$work/bin/pgrep"
+
+rm -f -- "$work/probe" "$work/browser" "$work/notices" "$work/rdp"
+VM_TEST_READY_AFTER=0 "$tool" windows-vm launch &
+session=$!
+for ((attempt=0; attempt<200; attempt++)); do
+  [[ -f $work/probe ]] && break
+  sleep 0.02
+done
+[[ -f $work/probe ]]
+kill -TERM "$session"
+wait "$session" && exit 1
+[[ ! -e $work/rdp && ! -e $work/stopped && -s $work/browser ]]
+grep -Fq 'Remote Desktop was canceled.' "$work/notices"
+
+rm -f -- "$work/probe" "$work/rdp-held" "$work/stopped"
+VM_TEST_RDP_ACTION=hold "$tool" windows-vm launch &
+session=$!
+for ((attempt=0; attempt<200; attempt++)); do
+  [[ -f $work/rdp-held ]] && break
+  sleep 0.02
+done
+[[ -f $work/rdp-held ]]
+if "$tool" windows-vm launch || "$tool" windows-vm rdp Tester; then
+  touch "$work/release-rdp"
+  wait "$session"
+  printf 'A duplicate RDP session was allowed\n' >&2
+  exit 1
+fi
+[[ ! -e $work/stopped ]]
+touch "$work/release-rdp"
+wait "$session"
+[[ -f $work/stopped ]]
+rm -f -- "$work/probe" "$work/rdp-held" "$work/release-rdp" "$work/stopped" "$work/browser" "$work/notices"
+VM_TEST_RDP_ACTION=hold "$tool" windows-vm launch &
+session=$!
+for ((attempt=0; attempt<200; attempt++)); do
+  [[ -f $work/rdp-held ]] && break
+  sleep 0.02
+done
+[[ -f $work/rdp-held ]]
+kill -TERM "$session"
+if wait "$session"; then exit 1; fi
+[[ ! -e $work/stopped && -s $work/browser ]]
+grep -Fq 'Remote Desktop was canceled.' "$work/notices"
+vm_launch_failure 'Windows rejected the RDP credentials.' VM_TEST_RDP_RC=132 VM_TEST_RDP_ACTIVATE=0
+[[ ! -e $work/vault ]]
+vm_launch_failure 'Save your Windows credentials'
+unset VM_TEST_READY_AFTER
+printf '%s\n' 'fixture secret with spaces!' | "$tool" windows-vm rdp Tester --stdin
 export OMARCHY_TOOL_VM_PID=""
 if grep -rqF 'fixture secret with spaces!' "$work/argv" "$work/priv" "$OMARCHY_TOOL_VM_DIR" "$HOME" "$OMARCHY_TOOL_STATE_DIR"; then
   printf 'Windows credentials escaped the private channels\n' >&2
@@ -513,8 +996,10 @@ if "$tool" windows-vm remove </dev/null; then exit 1; fi
 [[ -f $storage/windows.img && -f $compose ]]
 touch "$vm_cert"
 "$tool" windows-vm remove --keep-data
+[[ ! -e $desktop && ! -e $icon ]]
 [[ -f $storage/windows.img && -f $shared/file-from-windows && ! -e $compose && ! -e $work/vault &&
-   -f $work/packages && ! -e $vm_cert && -f $certs/127.0.0.1_3390.pem ]]
+   -f $work/packages && -f $certs/127.0.0.1_3390.pem ]]
+[[ -f $vm_cert ]] || { printf 'Keeping the VM disk removed its RDP certificate\n' >&2; exit 1; }
 [[ ! -e $work/firewall-table && ! -e $work/firewall-enabled && ! -e $OMARCHY_TOOL_VM_RUN/ready ]]
 "$tool" status | jq -e '.modules["windows-vm"].retained' >/dev/null
 rmdir "$HOME/Windows" 2>/dev/null || rm -r "$HOME/Windows"
@@ -592,6 +1077,15 @@ ln -s -- "$work/outside/127.0.0.1_3389.pem" "$vm_cert"
 printf '%s\n' 'fixture secret with spaces!' | OMARCHY_TOOL_VM_PID=23456 "$tool" windows-vm rdp Tester --stdin
 if VM_TEST_CLEAR_FAIL=1 "$tool" windows-vm remove --delete-data; then exit 1; fi
 [[ -f $work/vault && ! -e $owner && ! -e $storage ]]
+rm -f -- "$work/secret-held" "$work/release-secret" "$work/secret-canceled"
+VM_TEST_SECRET_HOLD=clear "$tool" windows-vm remove --delete-data &
+session=$!
+wait_for_keyring_prompt
+flock -n "$XDG_RUNTIME_DIR/omarchy-tool.lock" true
+kill -TERM "$session"
+result=0
+wait "$session" || result=$?
+[[ $result == 143 && -e $work/secret-canceled && -f $work/vault && -f $marker ]]
 "$tool" windows-vm remove --delete-data
 [[ ! -e $storage && ! -e $owner && -f $HOME/Windows/file-from-windows && ! -e $compose && -f $work/packages ]]
 [[ -L $vm_cert && -f $work/outside/127.0.0.1_3389.pem && ! -e $work/vault ]]
@@ -615,7 +1109,7 @@ touch "$vm_cert"
 printf '%s\n' 'fixture secret with spaces!' | OMARCHY_TOOL_VM_PID=23456 "$tool" windows-vm rdp Tester --stdin
 "$tool" uninstall --keep-vm-data
 [[ -f $storage/windows.img && -f $shared/file-from-windows && ! -e $compose && ! -e $work/vault &&
-   ! -e $OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool-windows.desktop && ! -e $OMARCHY_TOOL_SYSTEM_DIR &&
+   ! -e $desktop && ! -e $icon && ! -e $OMARCHY_TOOL_SYSTEM_DIR &&
    ! -e $vm_cert ]]
 [[ ! -e $work/firewall-table && ! -e $work/firewall-enabled && ! -e $OMARCHY_TOOL_VM_RUN/ready ]]
 # v0.0.44 had a dispatcher but no Windows VM helper.
@@ -648,4 +1142,11 @@ rm -- "$OMARCHY_TOOL_COMPOSE"
 VM_TEST_FREE_GIB=10 "$tool" status | jq -e '.modules["windows-vm"] | (.hasStorage == false) and (.retained == false) and .freeGiB == 10' >/dev/null
 if VM_TEST_FREE_GIB=10 "$tool" windows-vm install 4 2 64; then exit 1; fi
 VM_TEST_FREE_GIB=74 "$tool" windows-vm install 4 2 64
+touch "$storage/windows.img" "$vm_cert"
+if OMARCHY_TOOL_PRIV=false "$tool" windows-vm remove --delete-data; then exit 1; fi
+[[ -f $storage/windows.img && -f $compose && -f $vm_cert ]]
+XDG_CONFIG_HOME='' "$tool" windows-vm remove --delete-data
+[[ ! -e $storage && ! -e $compose ]]
+[[ ! -e $vm_cert ]] || { printf 'Deleting the VM disk kept its RDP certificate\n' >&2; exit 1; }
+[[ -f $certs/127.0.0.1_3390.pem && -f $certs/192.0.2.5_3389.pem ]]
 printf 'Windows VM fixtures passed\n'
