@@ -7,7 +7,6 @@ FocusScope {
   signal closeRequested()
   signal moveRequested(int dx, int dy)
   signal activateRequested()
-  signal tabRequested(int direction)
 
   focus: true
   Component.onCompleted: forceActiveFocus()
@@ -18,6 +17,4 @@ FocusScope {
   Keys.onRightPressed: if (!blocked) root.moveRequested(1, 0)
   Keys.onReturnPressed: if (!blocked) root.activateRequested()
   Keys.onEnterPressed: if (!blocked) root.activateRequested()
-  Keys.onTabPressed: if (!blocked) root.tabRequested(1)
-  Keys.onBacktabPressed: if (!blocked) root.tabRequested(-1)
 }

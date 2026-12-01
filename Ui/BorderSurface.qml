@@ -1,6 +1,6 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
+import "../Commons"
+import "../Commons" as Commons
 
 Item {
   id: root
@@ -52,21 +52,46 @@ Item {
     GradientStop {}
   }
 
-  Rectangle {
-    id: outerBorder
-    objectName: "outerBorder"
-    z: -2
-    anchors.centerIn: parent
-    width: root.diagonalBorder ? Math.sqrt(root.width * root.width + root.height * root.height) : root.width
-    height: root.diagonalBorder ? width : root.height
-    rotation: root.resolvedBorder.direction === "diagonalDown" ? 45
-      : root.resolvedBorder.direction === "diagonalUp" ? -45 : 0
-    color: root.resolvedBorder.colors[0]
-    gradient: root.resolvedBorder.colors.length > 1 ? borderGradient : null
+  property Gradient borderGradient: Gradient {
+    orientation: root.resolvedBorder.direction === "vertical" ? Gradient.Vertical : Gradient.Horizontal
+  }
 
-    Gradient {
-      id: borderGradient
-      orientation: root.resolvedBorder.direction === "vertical" ? Gradient.Vertical : Gradient.Horizontal
+  // Clip one continuous gradient to the edge strips. A full rectangle under
+  // the fill would tint the interior and turn a zero-width border into a fill.
+  Repeater {
+    model: [
+      Qt.rect(0, 0, root.width, Math.min(root.borderTop, root.height)),
+      Qt.rect(0, Math.max(root.borderTop, root.height - root.borderBottom),
+        root.width, root.borderBottom),
+      Qt.rect(0, root.borderTop, Math.min(root.borderLeft, root.width),
+        root.height - root.borderTop - root.borderBottom),
+      Qt.rect(Math.max(root.borderLeft, root.width - root.borderRight),
+        root.borderTop, root.borderRight, root.height - root.borderTop - root.borderBottom)
+    ]
+
+    Item {
+      id: edge
+      required property rect modelData
+      z: -2
+      x: modelData.x
+      y: modelData.y
+      width: modelData.width
+      height: modelData.height
+      visible: width > 0 && height > 0
+      clip: true
+
+      Rectangle {
+        objectName: "outerBorder"
+        x: (root.width - width) / 2 - edge.x
+        y: (root.height - height) / 2 - edge.y
+        width: root.diagonalBorder
+          ? Math.sqrt(root.width * root.width + root.height * root.height) : root.width
+        height: root.diagonalBorder ? width : root.height
+        rotation: root.resolvedBorder.direction === "diagonalDown" ? 45
+          : root.resolvedBorder.direction === "diagonalUp" ? -45 : 0
+        color: root.resolvedBorder.colors[0]
+        gradient: root.resolvedBorder.colors.length > 1 ? root.borderGradient : null
+      }
     }
   }
 

@@ -1,6 +1,6 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
+import "../Commons"
+import "../Commons" as Commons
 
 BorderSurface {
   id: root
@@ -9,17 +9,19 @@ BorderSurface {
   property bool busy: false
   property bool cursorRing: false
   property color foreground: Commons.Color.foreground
-  readonly property string themeState: activeFocus ? "focus"
-    : ((cursorRing || toggleMouse.containsMouse) ? "hover-cursor" : (checked ? "selected" : "normal"))
+  property color backdrop: Commons.Color.background
+  readonly property string themeState: !enabled || busy ? "disabled" : toggleMouse.pressed ? "pressed"
+    : activeFocus ? "focus" : cursorRing || toggleMouse.containsMouse ? "hover-cursor"
+    : checked ? "selected" : "normal"
+  readonly property color fillBackdrop: Commons.Color.composite(color, backdrop)
   signal toggled(bool checked)
 
-  activeFocusOnTab: true
+  activeFocusOnTab: !busy
   implicitWidth: Style.space(42)
   implicitHeight: Style.space(24)
   radius: Style.cornerRadius
-  color: Style.controlFill(themeState)
+  color: Style.controlFill(themeState === "disabled" && checked ? "selected" : themeState)
   borderSpec: Border.controlSpec(themeState)
-  opacity: busy ? 0.55 : 1
   Keys.onReturnPressed: if (!busy) root.toggled(!root.checked)
   Keys.onEnterPressed: if (!busy) root.toggled(!root.checked)
   Keys.onSpacePressed: if (!busy) root.toggled(!root.checked)
@@ -32,7 +34,7 @@ BorderSurface {
     radius: Style.cornerRadius
     anchors.verticalCenter: parent.verticalCenter
     x: root.checked ? root.width - width - Style.spacing.xs : Style.spacing.xs
-    color: Style.controlText(root.themeState, root.foreground)
+    color: Style.controlText(root.themeState, root.foreground, root.fillBackdrop)
     Behavior on x { NumberAnimation { duration: 100 } }
   }
 

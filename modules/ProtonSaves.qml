@@ -1,8 +1,8 @@
 import QtQuick
 import Quickshell.Io
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 // Copies of what Windows programs keep in the Proton prefix: an entry of its own
 // in Extras, because it works whether or not double-clicking .exe files is on. Its
@@ -17,7 +17,10 @@ Column {
   property var status: ({})
   function t(source) { return tool ? tool.t(source) : source }
 
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
+  readonly property color errorColor: Commons.Color.readableAccent(Commons.Color.urgent, bg)
+  readonly property color muted: Commons.Color.readableBlend(fg, bg, 0.65)
   property var listing: ({ prefixExists: false, groups: [], copies: [] })
   property bool listed: false
   property string selectedCopy: ""
@@ -163,7 +166,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Guarda y carga lo que los programas de Windows dejan en el prefijo de Proton: partidas, documentos y datos.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -184,7 +187,7 @@ Column {
     width: parent.width
     spacing: Style.space(6)
 
-    PanelSeparator { foreground: root.fg }
+    PanelSeparator { foreground: root.fg; backdrop: root.bg }
 
     Text {
       textFormat: Text.PlainText
@@ -203,6 +206,7 @@ Column {
         id: folderField
         width: parent.width - folderApply.width - parent.spacing
         foreground: root.fg
+        backdrop: root.bg
         onAccepted: root.setFolder(folderField.text)
         onActiveFocusChanged: if (root.tool) root.tool.typing = activeFocus
       }
@@ -212,6 +216,7 @@ Column {
         text: root.t("Aplicar")
         bordered: true
         foreground: root.fg
+        backdrop: root.bg
         enabled: root.canChange
         anchors.verticalCenter: folderField.verticalCenter
         onClicked: root.setFolder(folderField.text)
@@ -222,7 +227,7 @@ Column {
       visible: root.listing.folderAvailable === false
       textFormat: Text.PlainText
       text: root.t("la carpeta de copias no está disponible; comprueba que el disco esté conectado")
-      color: Commons.Color.urgent
+      color: root.errorColor
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.Wrap
       width: parent.width
@@ -232,7 +237,7 @@ Column {
       visible: root.listing.folderChosen === false
       textFormat: Text.PlainText
       text: root.t("Pulsa Aplicar para elegir esta carpeta. Hace falta para activar la copia automática en Extras.")
-      color: Commons.Color.muted
+      color: root.muted
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.Wrap
       width: parent.width
@@ -244,12 +249,12 @@ Column {
     width: parent.width
     spacing: Style.space(6)
 
-    PanelSeparator { foreground: root.fg }
+    PanelSeparator { foreground: root.fg; backdrop: root.bg }
 
     Text {
       textFormat: Text.PlainText
       text: root.listing.groups && root.listing.groups.length > 0 ? root.t("Guardar incluirá:") : root.t("No hay nada que guardar.")
-      color: Commons.Color.muted
+      color: root.muted
       font.pixelSize: Style.font.bodySmall
       width: parent.width
     }
@@ -262,11 +267,12 @@ Column {
       text: root.t("Guardar")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       enabled: root.canChange && root.listing.groups && root.listing.groups.length > 0
       onClicked: root.saveData()
     }
 
-    PanelSeparator { foreground: root.fg }
+    PanelSeparator { foreground: root.fg; backdrop: root.bg }
 
     Text {
       textFormat: Text.PlainText
@@ -296,7 +302,7 @@ Column {
           Text {
             textFormat: Text.PlainText
             text: root.formatDate(copyRow.modelData.timestamp) + " · " + root.formatBytes(copyRow.modelData.bytes) + root.kindLabel(copyRow.modelData.kind)
-            color: Commons.Color.muted
+            color: root.muted
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.Wrap
             width: parent.width - viewButton.width - parent.spacing
@@ -309,6 +315,7 @@ Column {
             bordered: true
             fontSize: Style.font.bodySmall
             foreground: root.fg
+            backdrop: root.bg
             active: copyRow.selected
             enabled: root.canChange
             onClicked: root.viewCopy(copyRow.modelData.name)
@@ -319,7 +326,7 @@ Column {
           visible: copyRow.previewed
           textFormat: Text.PlainText
           text: root.preview && root.preview.groups.length > 0 ? root.t("Esta copia contiene:") : root.t("Esta copia no contiene archivos.")
-          color: Commons.Color.muted
+          color: root.muted
           font.pixelSize: Style.font.bodySmall
           width: parent.width
         }
@@ -337,6 +344,7 @@ Column {
             text: root.t("Cargar")
             bordered: true
             foreground: root.fg
+            backdrop: root.bg
             enabled: root.canChange
             onClicked: root.loadData()
           }
@@ -345,6 +353,7 @@ Column {
             text: root.t("Cancelar")
             bordered: true
             foreground: root.fg
+            backdrop: root.bg
             onClicked: root.cancelView()
           }
         }
@@ -357,7 +366,7 @@ Column {
     visible: root.readError !== ""
     textFormat: Text.PlainText
     text: root.readError
-    color: Commons.Color.urgent
+    color: root.errorColor
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -377,7 +386,7 @@ Column {
         required property var modelData
         textFormat: Text.PlainText
         text: modelData.name + " · " + root.areaLabel(modelData.area) + " · " + root.formatBytes(modelData.bytes)
-        color: Commons.Color.muted
+        color: root.muted
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent ? parent.width : implicitWidth

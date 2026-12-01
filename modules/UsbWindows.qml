@@ -1,8 +1,8 @@
 import QtQuick
 import Quickshell
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 // Module: usb-windows page, laid out like the other pages (Discos en
 // Windows): a short note, a section header, standard Toggle rows, buttons.
@@ -15,7 +15,10 @@ Column {
   property var status: ({})
   function t(source) { return tool ? tool.t(source) : source }
 
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
+  readonly property color errorColor: Commons.Color.readableAccent(Commons.Color.urgent, bg)
+  readonly property color muted: Commons.Color.readableBlend(fg, bg, 0.65)
   readonly property bool active: status.enabled === true
 
   // Connected devices first, then saved ones that are unplugged right now.
@@ -46,7 +49,7 @@ Column {
 
   component Note: Text {
     textFormat: Text.PlainText
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: root.width
@@ -54,7 +57,7 @@ Column {
 
   component Header: Text {
     textFormat: Text.PlainText
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)
@@ -71,7 +74,7 @@ Column {
   Note {
     visible: root.active && root.status.vmRunning === true && root.status.liveReady !== true
     text: root.t("Cierra y abre Windows una vez para poder pasarle dispositivos.")
-    color: Commons.Color.urgent
+    color: root.errorColor
   }
 
   Header {
@@ -93,14 +96,14 @@ Column {
       description: modelData.detail
       checked: modelData.selected
       foreground: root.fg
-      opacity: root.active ? 1 : 0.6
+      backdrop: root.bg
       onClicked: root.run(["usb-windows", modelData.selected ? "remove" : "add", modelData.id])
     }
   }
 
   Note {
     text: root.t("No pases el teclado o ratón que usas, ni el Bluetooth.")
-    color: Commons.Color.urgent
+    color: root.errorColor
   }
 
   // The passed mouse's cursor only shows on Windows' own screen.
@@ -124,8 +127,9 @@ Column {
       text: root.t("Abrir con mi ratón")
       bordered: true
       foreground: root.fg
-      opacity: root.status.rdpOpen ? 0.5 : 1
-      onClicked: if (!root.status.rdpOpen && root.tool) {
+      backdrop: root.bg
+      enabled: !root.status.rdpOpen
+      onClicked: if (root.tool) {
         Quickshell.execDetached([root.tool.toolPath, "usb-windows", "console-open"])
         root.tool.close()
       }
@@ -136,6 +140,7 @@ Column {
       text: root.t("Apagar Windows")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       onClicked: root.run(["usb-windows", "console-close"])
     }
   }

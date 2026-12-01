@@ -266,8 +266,6 @@ check "app color singleton reads shell.toml from both supported theme locations"
   'grep -qF '\''/.local/state/omarchy/current/theme/shell.toml'\'' "$repo/Commons/Color.qml" && grep -qF '\''/.config/omarchy/current/theme/shell.toml'\'' "$repo/Commons/Color.qml"'
 check "app color singleton derives readable muted text" \
   'grep -qF "readonly property color muted: readableBlend(foreground, background" "$repo/Commons/Color.qml" && ! grep -Eq "muted[[:space:]]*=[[:space:]]*values\.muted" "$repo/Commons/Color.qml"'
-check "app color singleton derives a visible selection color" \
-  'grep -qF "readonly property color selection: mixColors(accent, background, 0.25)" "$repo/Commons/Color.qml" && ! grep -Eq "selection[[:space:]]*=[[:space:]]*values\.selection" "$repo/Commons/Color.qml"'
 check "app theme parser retains TOML sections" \
   'grep -qF '\''parseTomlSections'\'' "$repo/Commons/Color.qml" && grep -qF '\''values[section + "." + match[1]]'\'' "$repo/Commons/Color.qml"'
 check "app color singleton retries transient state theme failures" \
@@ -305,6 +303,10 @@ check "app derives runtime colors after loading shell.toml" \
     .selectionRed == 31 and .selectionGreen == 41 and .selectionBlue == 62 and
     .hoverFillRed == 166 and .hoverFillAlpha == 46
   '\'' <<<"$theme_probe" >/dev/null'
+check "app renders borders only on their configured edges" \
+  'jq -e '\''.selectedBorderCoversCenter == false and .popupBorderCoversCenter == false and .popupBorderCoversEdge == true'\'' <<<"$theme_probe" >/dev/null'
+check "app text contrasts with every control state in light and dark palettes" \
+  'grep -Fq "CONTRAST_PROBE=[]" "$theme_probe_log"'
 check "app keeps retrying missing theme files at a bounded interval" \
   'jq -e '\''.stateRetryInterval == 2000 and .shellRetryInterval == 2000 and .omarchyPresent'\'' \
     <<<"$theme_probe" >/dev/null'

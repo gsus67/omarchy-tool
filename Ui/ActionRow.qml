@@ -1,6 +1,6 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
+import "../Commons"
+import "../Commons" as Commons
 
 BorderSurface {
   id: root
@@ -9,13 +9,17 @@ BorderSurface {
   property string actionText: ""
   property bool actionEnabled: true
   property color foreground: Commons.Color.foreground
+  property color backdrop: Commons.Color.background
+  property bool active: false
+  readonly property string themeState: active ? "selected" : "normal"
+  readonly property color fillBackdrop: Commons.Color.composite(color, backdrop)
   signal clicked()
 
   implicitHeight: Math.max(labels.implicitHeight, action.visible ? action.implicitHeight : 0)
     + 2 * Style.spacing.controlPaddingY
   radius: Style.cornerRadius
-  color: Style.controlFill("normal")
-  borderSpec: Border.controlSpec("normal")
+  color: Style.controlFill(themeState)
+  borderSpec: Border.controlSpec(themeState)
 
   Column {
     id: labels
@@ -31,7 +35,7 @@ BorderSurface {
       text: root.label
       textFormat: Text.PlainText
       elide: Text.ElideRight
-      color: root.foreground
+      color: Style.controlText(root.themeState, root.foreground, root.fillBackdrop)
       font.pixelSize: Style.font.bodySmall
     }
 
@@ -41,7 +45,7 @@ BorderSurface {
       text: root.description
       textFormat: Text.PlainText
       elide: Text.ElideRight
-      color: Commons.Color.muted
+      color: Commons.Color.readableBlend(root.foreground, root.fillBackdrop, 0.65)
       font.pixelSize: Style.font.caption
     }
   }
@@ -55,6 +59,7 @@ BorderSurface {
     enabled: root.actionEnabled
     text: root.actionText
     foreground: root.foreground
+    backdrop: root.fillBackdrop
     bordered: true
     onClicked: root.clicked()
   }

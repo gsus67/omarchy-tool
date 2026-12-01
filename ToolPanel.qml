@@ -1,9 +1,11 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+// The shell has different qs.Commons and qs.Ui APIs. Resolve the app kit
+// here by path so loading the panel from another shell uses the same types.
+import "Commons"
+import "Commons" as Commons
+import "Ui"
 
 // Omarchy Tool standalone window. It opens on a list with one button per
 // module; a button opens that module's own page.
@@ -20,6 +22,8 @@ Scope {
   readonly property bool opened: panelWindow.visible
   property color barForeground: Commons.Color.foreground
   property color windowBackground: Commons.Color.background
+  readonly property color contentBackground: Commons.Color.composite(windowBackground, Commons.Color.background)
+  readonly property color contentForeground: Commons.Color.readableColor(barForeground, contentBackground)
   property var windowBorderSpec: Border.popupSpec()
 
   property bool closeWhenIdle: false
@@ -339,7 +343,7 @@ Scope {
 
     BorderSurface {
       anchors.fill: parent
-      color: root.windowBackground
+      color: root.contentBackground
       borderSpec: root.windowBorderSpec
 
       KeyboardPanel {
@@ -378,7 +382,8 @@ Scope {
                 id: backButton
                 visible: root.current !== null
                 iconText: "←"
-                foreground: root.barForeground
+                foreground: root.contentForeground
+                backdrop: root.contentBackground
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 onClicked: root.back()
@@ -388,7 +393,7 @@ Scope {
                 id: title
                 textFormat: Text.PlainText
                 text: root.current ? root.current.title : "Omarchy Tool"
-                color: root.barForeground
+                color: root.contentForeground
                 font.pixelSize: Style.font.title
                 font.bold: true
                 anchors.left: root.current ? backButton.right : parent.left
@@ -397,7 +402,10 @@ Scope {
               }
             }
 
-            PanelSeparator { foreground: root.barForeground }
+            PanelSeparator {
+              foreground: root.contentForeground
+              backdrop: root.contentBackground
+            }
 
             // List: one button per module, a header where a group starts.
             Repeater {
@@ -414,7 +422,8 @@ Scope {
                 PanelSectionHeader {
                   visible: parent.groupStart
                   text: String(modelData.group || "").toUpperCase()
-                  foreground: root.barForeground
+                  foreground: root.contentForeground
+                  backdrop: root.contentBackground
                   topPadding: parent.index === 0 ? Math.ceil(fontSize * 0.15) : Style.spacing.lg
                 }
 
@@ -456,7 +465,7 @@ Scope {
               textFormat: Text.PlainText
               visible: root.feedback !== ""
               text: root.feedback
-              color: root.barForeground
+              color: root.contentForeground
               font.pixelSize: Style.font.bodySmall
               wrapMode: Text.Wrap
               width: parent.width
@@ -466,7 +475,7 @@ Scope {
               textFormat: Text.PlainText
               visible: root.error !== ""
               text: root.error
-              color: Commons.Color.urgent
+              color: Commons.Color.readableAccent(Commons.Color.urgent, root.contentBackground)
               font.pixelSize: Style.font.bodySmall
               wrapMode: Text.Wrap
               width: parent.width
@@ -489,10 +498,11 @@ Scope {
     property bool installable: false
     property string actionText: ""
     property bool hasCursor: false
-    readonly property color fg: root.barForeground
+    readonly property color fg: root.contentForeground
+    readonly property color fillBackdrop: Commons.Color.composite(color, root.contentBackground)
     readonly property bool hot: hasCursor || mouse.containsMouse
-    readonly property string themeState: activeFocus ? "focus"
-      : (mouse.pressed ? "pressed" : (hot ? "hover-cursor" : (checked ? "selected" : "normal")))
+    readonly property string themeState: mouse.pressed ? "pressed" : activeFocus ? "focus"
+      : hot ? "hover-cursor" : checked ? "selected" : "normal"
     readonly property var spec: Border.controlSpec(themeState)
 
     signal clicked()
@@ -532,7 +542,7 @@ Scope {
       Text {
         textFormat: Text.PlainText
         text: entry.title
-        color: Style.controlText(entry.themeState, entry.fg)
+        color: Style.controlText(entry.themeState, entry.fg, entry.fillBackdrop)
         font.pixelSize: Style.font.subtitle
         font.bold: true
         elide: Text.ElideRight
@@ -543,7 +553,7 @@ Scope {
         textFormat: Text.PlainText
         visible: entry.hint !== ""
         text: entry.hint
-        color: Commons.Color.muted
+        color: Commons.Color.readableBlend(entry.fg, entry.fillBackdrop, 0.65)
         font.pixelSize: Style.font.caption
         elide: Text.ElideRight
         width: parent.width
@@ -555,7 +565,7 @@ Scope {
       visible: !entry.switchable
       textFormat: Text.PlainText
       text: "›"
-      color: Commons.Color.muted
+      color: Commons.Color.readableBlend(entry.fg, entry.fillBackdrop, 0.65)
       font.pixelSize: Style.font.subtitle
       anchors.right: parent.right
       anchors.rightMargin: entry.borderRight + Style.spacing.rowPaddingX
@@ -569,6 +579,7 @@ Scope {
       busy: root.busy
       cursorRing: false
       foreground: entry.fg
+      backdrop: entry.fillBackdrop
       anchors.right: parent.right
       anchors.rightMargin: entry.borderRight + Style.spacing.rowPaddingX
       anchors.verticalCenter: parent.verticalCenter
@@ -581,6 +592,7 @@ Scope {
       enabled: !root.busy
       bordered: true
       foreground: entry.fg
+      backdrop: entry.fillBackdrop
       text: entry.actionText
       anchors.right: parent.right
       anchors.rightMargin: entry.borderRight + Style.spacing.rowPaddingX

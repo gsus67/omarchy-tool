@@ -11,4 +11,7 @@ text = "#ffffff"
 [controls]
 normal-border = "rgb(aabbcc)"
 hover-cursor-border = "0x80123456"
+selected-color = "#ffffff"
+selected-fill-alpha = 0.18
+selected-border-width = 0
 selected-border = "rgba(10, 20, 30, 0.25)"

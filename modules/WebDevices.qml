@@ -1,7 +1,7 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 // Choose which USB devices web configurators like CORSAIR Web Hub may access.
 Column {
@@ -11,8 +11,9 @@ Column {
   property var status: ({})
   function t(source) { return tool ? tool.t(source) : source }
 
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
-  readonly property bool active: status.enabled === true
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
+  readonly property color muted: Commons.Color.readableBlend(fg, bg, 0.65)
 
   // Connected devices first, then saved ones that are unplugged right now.
   readonly property var rows: {
@@ -41,7 +42,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Deja que el navegador configure estos dispositivos, para páginas como CORSAIR Web Hub. Solo tu sesión tiene acceso. Los cambios piden tu contraseña; después recarga la página y dale a conectar.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -50,7 +51,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Dispositivos USB")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)
@@ -60,7 +61,7 @@ Column {
     textFormat: Text.PlainText
     visible: root.rows.length === 0
     text: root.t("No hay dispositivos USB de este tipo conectados.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -77,7 +78,8 @@ Column {
       actionText: root.t(modelData.selected ? "Quitar" : "Añadir")
       actionEnabled: !root.tool || !root.tool.busy
       foreground: root.fg
-      opacity: root.active ? 1 : 0.6
+      backdrop: root.bg
+      active: modelData.selected
       onClicked: root.run(["web-devices", modelData.selected ? "remove" : "add", modelData.id])
     }
   }
