@@ -1,7 +1,7 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 Column {
   id: root
@@ -10,7 +10,8 @@ Column {
   property bool confirmingRemoval: false
   readonly property bool busy: tool ? tool.busy : false
   readonly property string operation: busy && tool.activeAction[0] === "windows-vm" ? tool.activeAction[1] : ""
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
   readonly property bool configuring: status.installed !== true && status.conflict !== true
   readonly property bool valid: /^[1-9][0-9]{0,2}$/.test(ram.text)
     && /^[1-9][0-9]{0,2}$/.test(cores.text) && /^[1-9][0-9]{1,3}$/.test(disk.text)
@@ -33,12 +34,6 @@ Column {
     if (user.text.trim() === "") return t("Escribe el usuario de Windows.")
     if (credential.text === "" && !status.keyring) return t("Sin llavero disponible, escribe la contraseña para cada conexión.")
     return ""
-  }
-
-  PanelSectionHeader {
-    width: parent.width
-    text: root.t("Máquina virtual de Windows")
-    foreground: root.fg
   }
 
   Note {
@@ -73,6 +68,7 @@ Column {
       text: root.t(root.operation === "install" ? "Instalando…" : "Instalar")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       enabled: !root.busy && root.status.kvm === true && root.valid && root.status.freeGiB >= root.spaceNeeded
       onClicked: root.run(["install", ram.text, cores.text, disk.text])
     }
@@ -107,7 +103,8 @@ Column {
       text: root.t("Abrir Windows")
       bordered: true
       foreground: root.fg
-      enabled: !root.busy && root.tool && !root.tool.rdpRunning
+      backdrop: root.bg
+      enabled: !root.busy && root.tool !== null && !root.tool.rdpRunning
       onClicked: root.tool.launchWindows()
     }
 
@@ -115,15 +112,17 @@ Column {
       text: root.t(root.status.running ? "Abrir consola" : "Iniciar y abrir consola")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       enabled: !root.busy
       onClicked: root.run(root.status.running ? ["console"] : ["console", "--start"])
     }
 
     Button {
-      visible: root.status.running
+      visible: root.status.running === true
       text: root.t("Apagar Windows")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       enabled: !root.busy
       onClicked: root.run(["stop"])
     }
@@ -132,16 +131,18 @@ Column {
       text: root.t(root.operation === "remove" ? "Aplicando…" : "Desinstalar")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       enabled: !root.busy && !root.confirmingRemoval
       onClicked: root.confirmingRemoval = true
     }
   }
 
   Button {
-    visible: root.configuring && root.status.hasStorage && !root.confirmingRemoval
+    visible: root.configuring && root.status.hasStorage === true && !root.confirmingRemoval
     text: root.t("Borrar el disco conservado")
     bordered: true
     foreground: root.fg
+    backdrop: root.bg
     enabled: !root.busy
     onClicked: root.confirmingRemoval = true
   }
@@ -160,6 +161,7 @@ Column {
         text: root.t("Conservar disco")
         bordered: true
         foreground: root.fg
+        backdrop: root.bg
         onClicked: {
           root.confirmingRemoval = false
           root.run(["remove", "--keep-data"])
@@ -169,6 +171,7 @@ Column {
         text: root.t("Borrar disco")
         bordered: true
         foreground: root.fg
+        backdrop: root.bg
         onClicked: {
           root.confirmingRemoval = false
           root.run(["remove", "--delete-data"])
@@ -177,6 +180,7 @@ Column {
       Button {
         text: root.t("Cancelar")
         foreground: root.fg
+        backdrop: root.bg
         onClicked: root.confirmingRemoval = false
       }
     }
@@ -203,13 +207,14 @@ Column {
       password: true
     }
     Note {
-      visible: root.status.running === true && root.status.keyring
+      visible: root.status.running === true && root.status.keyring === true
       text: root.t("El llavero guarda la contraseña. Déjala vacía para usar la guardada.")
     }
     Button {
       text: root.t("Conectar por RDP")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       enabled: root.rdpBlockReason === ""
       onClicked: {
         var password = credential.text
@@ -230,6 +235,7 @@ Column {
   component Field: TextField {
     width: Math.min(parent.width, implicitWidth)
     foreground: root.fg
+    backdrop: root.bg
     onActiveFocusChanged: if (root.tool) root.tool.typing = activeFocus
     Keys.onEscapePressed: { focus = false; if (root.tool) root.tool.close() }
   }

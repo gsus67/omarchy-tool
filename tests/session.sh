@@ -207,7 +207,7 @@ chmod +x "$window_test/bin/omarchy-tool"
 export WINDOW_TEST_LOG="$session_test/actions.log" WINDOW_RELEASE="$session_test/window-release"
 window_log="$session_test/window.log"
 window_start() {
-  WINDOW_TEST_SCENARIO=$1 "${app_env[@]}" /usr/bin/quickshell -p "$window_test" >"$window_log" 2>&1 &
+  WINDOW_TEST_SCENARIO=$1 "${app_env[@]}" /usr/bin/quickshell -p "${2:-$window_test}" >"$window_log" 2>&1 &
   app_pid=$!
 }
 window_exited() {
@@ -222,10 +222,52 @@ window_stop() {
   kill "$app_pid" 2>/dev/null || :
   wait "$app_pid" 2>/dev/null || :
 }
+window_pages_loaded() {
+  if window_exited && ! grep -Eq "PAGE_PROBE .* failed|Failed to load configuration|ReferenceError:|TypeError:|Unable to assign" "$window_log" &&
+    [[ $(grep -c "PAGE_PROBE .* ready" "$window_log") == $(find "$repo/modules" -maxdepth 1 -name "*.qml" | wc -l) ]]; then
+    return 0
+  fi
+  cat "$window_log"
+  return 1
+}
 window_start pages
-check "the window instantiates every module page" \
-  'if window_exited && ! grep -q "PAGE_PROBE .* failed" "$window_log" && [[ $(grep -c "PAGE_PROBE .* ready" "$window_log") == $(find "$repo/modules" -maxdepth 1 -name "*.qml" | wc -l) ]]; then true; else cat "$window_log"; false; fi'
+check "the window instantiates every module page" 'window_pages_loaded'
 window_stop
+
+shell_theme_dir=/usr/share/omarchy/shell
+if [[ -f $shell_theme_dir/Commons/qmldir && -f $shell_theme_dir/Ui/qmldir ]]; then
+  window_host="$session_test/host"
+  mkdir -p "$window_host/bin"
+  ln -s -- "$shell_theme_dir/Commons" "$shell_theme_dir/Ui" "$window_host/"
+  cp -a -- "$window_test" "$window_host/plugin"
+  cat >"$window_host/bin/hyprctl" <<'EOF'
+#!/bin/bash
+case "$*" in
+  '-j getoption decoration:rounding') echo '{"int":0}' ;;
+  '-j getoption animations:enabled') echo '{"int":1}' ;;
+  '-j getoption general:gaps_out') echo '{"css":"10 10 10 10"}' ;;
+  *) exit 77 ;;
+esac
+EOF
+  chmod 700 "$window_host/bin/hyprctl"
+  cat >"$window_host/shell.qml" <<'EOF'
+import QtQuick
+import Quickshell
+import qs.Commons as Host
+import "plugin" as Plugin
+
+ShellRoot {
+  Plugin.ToolPanel {
+    windowBackground: Host.Color.popups.background
+    barForeground: Host.Color.popups.text
+  }
+}
+EOF
+  PATH="$window_host/bin:$PATH" window_start pages "$window_host"
+  check "the window instantiates every page inside an Omarchy shell configuration" 'window_pages_loaded'
+  window_stop
+fi
+
 window_start stderr
 check "the window displays stderr only for a failed action" \
   'if window_exited && grep -qF '\''STDERR_PROBE success=""'\'' "$window_log" && grep -qF '\''STDERR_PROBE failure="Permission denied"'\'' "$window_log"; then true; else cat "$window_log"; false; fi'

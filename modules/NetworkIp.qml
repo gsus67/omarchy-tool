@@ -1,7 +1,7 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 // Module: network-ip. The switch lives in Extras. Each connected adapter gets
 // IP (DHCP or static) and DNS (DHCP, Cloudflare, Google or own servers)
@@ -15,7 +15,9 @@ Column {
   property var status: ({})
   function t(source) { return tool ? tool.t(source) : source }
 
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
+  readonly property color muted: Commons.Color.readableBlend(fg, bg, 0.65)
   readonly property bool active: status.enabled === true
   readonly property var network: status.network || ({})
   readonly property var adapters: network.adapters || []
@@ -36,7 +38,7 @@ Column {
     text: root.onOmarchy
       ? root.t("Cambia la IP y los DNS de cada adaptador aquí o desde el menú de Omarchy: Setup › Network › IP y Setup › Network › DNS.")
       : root.t("Cambia la IP y los DNS de cada adaptador aquí.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -71,12 +73,12 @@ Column {
         root.run(args)
       }
 
-      PanelSeparator { foreground: root.fg }
+      PanelSeparator { foreground: root.fg; backdrop: root.bg }
 
       Text {
         textFormat: Text.PlainText
         text: (card.modelData.type === "wifi" ? "Wi-Fi" : "Ethernet") + " (" + card.device + ")"
-          + (card.modelData.connected ? " · " + card.modelData.connection : "")
+          + (card.modelData.connected && card.modelData.connection ? " · " + card.modelData.connection : "")
         color: root.fg
         font.pixelSize: Style.font.bodySmall
         font.bold: true
@@ -86,10 +88,11 @@ Column {
 
       Text {
         textFormat: Text.PlainText
-        text: card.modelData.connected
-          ? card.modelData.address + (card.modelData.gateway ? root.t(" · puerta de enlace ") + card.modelData.gateway : "")
-          : root.t("Sin conexión")
-        color: Commons.Color.muted
+        text: !card.modelData.connected ? root.t("Sin conexión")
+          : (card.modelData.address || "")
+            + (card.modelData.gateway ? root.t(" · puerta de enlace ") + card.modelData.gateway : "")
+        visible: text !== ""
+        color: root.muted
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent.width
@@ -105,7 +108,7 @@ Column {
           text: "IP"
           width: Style.space(40)
           anchors.verticalCenter: parent.verticalCenter
-          color: Commons.Color.muted
+          color: root.muted
           font.pixelSize: Style.font.bodySmall
           font.bold: true
         }
@@ -115,6 +118,7 @@ Column {
           bordered: true
           fontSize: Style.font.bodySmall
           foreground: root.fg
+          backdrop: root.bg
           active: card.modelData.ip === "DHCP"
           onClicked: if (card.modelData.ip !== "DHCP") card.apply(["ip", card.device, "DHCP"])
         }
@@ -124,6 +128,7 @@ Column {
           bordered: true
           fontSize: Style.font.bodySmall
           foreground: root.fg
+          backdrop: root.bg
           active: card.modelData.ip === "Custom"
           onClicked: card.editing = card.editing === "ip" ? "" : "ip"
         }
@@ -140,6 +145,7 @@ Column {
           text: card.modelData.address || ""
           placeholderText: "192.168.1.20/24"
           foreground: root.fg
+          backdrop: root.bg
           onAccepted: gatewayField.forceActiveFocus()
           onActiveFocusChanged: if (root.tool) root.tool.typing = activeFocus
         }
@@ -150,6 +156,7 @@ Column {
           text: card.modelData.gateway || ""
           placeholderText: root.t("Puerta de enlace")
           foreground: root.fg
+          backdrop: root.bg
           onAccepted: card.apply(["ip", card.device, "Custom", addressField.text.trim(), gatewayField.text.trim()])
           onActiveFocusChanged: if (root.tool) root.tool.typing = activeFocus
         }
@@ -163,6 +170,7 @@ Column {
           text: root.t("Aplicar")
           bordered: true
           foreground: root.fg
+          backdrop: root.bg
           onClicked: card.apply(["ip", card.device, "Custom", addressField.text.trim(), gatewayField.text.trim()])
         }
 
@@ -170,6 +178,7 @@ Column {
           text: root.t("Cancelar")
           bordered: true
           foreground: root.fg
+          backdrop: root.bg
           onClicked: { card.editing = ""; if (root.tool) root.tool.typing = false }
         }
       }
@@ -178,14 +187,13 @@ Column {
       Row {
         visible: card.modelData.connected === true
         spacing: Style.space(6)
-        opacity: root.dnsPerAdapter ? 1 : 0.5
 
         Text {
           textFormat: Text.PlainText
           text: "DNS"
           width: Style.space(40)
           anchors.verticalCenter: parent.verticalCenter
-          color: Commons.Color.muted
+          color: root.muted
           font.pixelSize: Style.font.bodySmall
           font.bold: true
         }
@@ -199,8 +207,10 @@ Column {
             bordered: true
             fontSize: Style.font.bodySmall
             foreground: root.fg
+            backdrop: root.bg
             active: card.modelData.dns === modelData
-            onClicked: if (root.dnsPerAdapter && card.modelData.dns !== modelData) card.apply(["dns", card.device, modelData])
+            enabled: root.dnsPerAdapter
+            onClicked: if (card.modelData.dns !== modelData) card.apply(["dns", card.device, modelData])
           }
         }
 
@@ -209,8 +219,10 @@ Column {
           bordered: true
           fontSize: Style.font.bodySmall
           foreground: root.fg
+          backdrop: root.bg
           active: card.modelData.dns === "Custom"
-          onClicked: if (root.dnsPerAdapter) card.editing = card.editing === "dns" ? "" : "dns"
+          enabled: root.dnsPerAdapter
+          onClicked: card.editing = card.editing === "dns" ? "" : "dns"
         }
       }
 
@@ -225,6 +237,7 @@ Column {
           text: card.modelData.dns === "Custom" ? (card.modelData.dnsServers || "") : ""
           placeholderText: "9.9.9.9 149.112.112.112"
           foreground: root.fg
+          backdrop: root.bg
           onAccepted: card.apply(["dns", card.device, "Custom", serversField.text.trim()])
           onActiveFocusChanged: if (root.tool) root.tool.typing = activeFocus
         }
@@ -234,6 +247,7 @@ Column {
           text: root.t("Aplicar")
           bordered: true
           foreground: root.fg
+          backdrop: root.bg
           anchors.verticalCenter: serversField.verticalCenter
           onClicked: card.apply(["dns", card.device, "Custom", serversField.text.trim()])
         }
@@ -243,6 +257,7 @@ Column {
           text: root.t("Cancelar")
           bordered: true
           foreground: root.fg
+          backdrop: root.bg
           anchors.verticalCenter: serversField.verticalCenter
           onClicked: { card.editing = ""; if (root.tool) root.tool.typing = false }
         }

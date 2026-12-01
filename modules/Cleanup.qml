@@ -1,8 +1,8 @@
 import QtQuick
 import Quickshell.Io
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 // Module: cleanup, in Extras, with no switch: nothing stays on. One row per thing
 // to clean, each with its own Limpiar and a confirmation that says what will go.
@@ -16,7 +16,10 @@ Column {
   property var status: ({})
   function t(source) { return tool ? tool.t(source) : source }
 
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
+  readonly property color errorColor: Commons.Color.readableAccent(Commons.Color.urgent, bg)
+  readonly property color muted: Commons.Color.readableBlend(fg, bg, 0.65)
   property var listing: ({ categories: [] })
   property bool listed: false
   property string readError: ""
@@ -210,7 +213,7 @@ Column {
     textFormat: Text.PlainText
     text: root.cacheView ? root.t("Marca lo que quieres borrar y pulsa Limpiar afuera.")
       : root.t("Limpia cada cosa por separado. Primero se muestra qué se va a borrar.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -247,7 +250,7 @@ Column {
       width: root.width
       spacing: Style.space(6)
 
-      PanelSeparator { foreground: root.fg }
+      PanelSeparator { foreground: root.fg; backdrop: root.bg }
 
       Item {
         width: parent.width
@@ -279,6 +282,7 @@ Column {
             bordered: true
             fontSize: Style.font.bodySmall
             foreground: root.fg
+            backdrop: root.bg
             onClicked: root.openCache()
           }
 
@@ -287,6 +291,7 @@ Column {
             bordered: true
             fontSize: Style.font.bodySmall
             foreground: root.fg
+            backdrop: root.bg
             enabled: root.tool !== null && !root.tool.busy && root.activeRead === null && !root.pendingRead
               && (!row.isCache || root.selectedFolders().length > 0)
             onClicked: root.beginClean(row.modelData.id)
@@ -297,7 +302,7 @@ Column {
       Text {
         textFormat: Text.PlainText
         text: row.isCache ? root.t(row.modelData.summary) + " " + root.markedSummary(row.modelData) : root.t(row.modelData.summary)
-        color: Commons.Color.muted
+        color: root.muted
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent.width
@@ -329,7 +334,7 @@ Column {
         visible: row.confirming && root.confirmation.warning !== ""
         textFormat: Text.PlainText
         text: row.confirming ? root.t(root.confirmation.warning) : ""
-        color: Commons.Color.urgent
+        color: root.errorColor
         font.pixelSize: Style.font.bodySmall
         wrapMode: Text.Wrap
         width: parent.width
@@ -339,7 +344,7 @@ Column {
         visible: row.confirming && root.confirmation.needsRoot === true
         textFormat: Text.PlainText
         text: root.t("Pedirá tu contraseña.")
-        color: Commons.Color.muted
+        color: root.muted
         font.pixelSize: Style.font.bodySmall
         width: parent.width
       }
@@ -352,6 +357,7 @@ Column {
           text: root.t("Confirmar")
           bordered: true
           foreground: root.fg
+          backdrop: root.bg
           onClicked: root.confirmClean()
         }
 
@@ -359,6 +365,7 @@ Column {
           text: root.t("Cancelar")
           bordered: true
           foreground: root.fg
+          backdrop: root.bg
           onClicked: root.cancelClean()
         }
       }
@@ -372,6 +379,7 @@ Column {
     bordered: true
     fontSize: Style.font.bodySmall
     foreground: root.fg
+    backdrop: root.bg
     onClicked: root.closeCache()
   }
 
@@ -387,7 +395,7 @@ Column {
       width: root.width
       spacing: Style.space(4)
 
-      PanelSeparator { foreground: root.fg }
+      PanelSeparator { foreground: root.fg; backdrop: root.bg }
 
       Item {
         width: parent.width
@@ -416,7 +424,7 @@ Column {
             text: root.t(cacheRow.modelData.summary)
               + (cacheRow.markedCount > 0 && !cacheRow.allMarked
                 ? " " + root.t("%1 de %2 marcadas.").replace("%1", cacheRow.markedCount).replace("%2", cacheRow.modelData.folders.length) : "")
-            color: Commons.Color.muted
+            color: root.muted
             font.pixelSize: Style.font.bodySmall
             wrapMode: Text.Wrap
             width: parent.width
@@ -429,6 +437,7 @@ Column {
           busy: root.tool !== null && root.tool.busy
           cursorRing: false
           foreground: root.fg
+          backdrop: root.bg
           anchors.right: parent.right
           anchors.verticalCenter: parent.verticalCenter
           onToggled: root.setMarked(cacheRow.modelData, !cacheRow.allMarked)
@@ -441,7 +450,7 @@ Column {
     visible: root.readError !== ""
     textFormat: Text.PlainText
     text: root.readError
-    color: Commons.Color.urgent
+    color: root.errorColor
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width

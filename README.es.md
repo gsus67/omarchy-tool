@@ -58,7 +58,7 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.47**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.48**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash

@@ -29,7 +29,6 @@ QtObject {
   property color urgent: defaultUrgent
   property color border: defaultBorder
   readonly property color muted: readableBlend(foreground, background, 0.65)
-  readonly property color selection: mixColors(accent, background, 0.25)
   property real popupBorderWidth: 0
   property var activeBorderPaint: ({ colors: [defaultAccent], angle: 0, direction: "horizontal" })
   property var popupBorderPaint: ({ colors: [defaultBorder], angle: 0, direction: "horizontal" })
@@ -38,11 +37,13 @@ QtObject {
   property color controlHoverText: foreground
   property color controlFocusText: foreground
   property color controlSelectedText: foreground
+  property color controlPressedText: foreground
   property color controlNormalFill: surface
   property color controlHoverFill: alphaColor(muted, 0.18)
   property color controlFocusFill: alphaColor(accent, 0.28)
   property color controlSelectedFill: alphaColor(accent, 0.28)
   property color controlPressedFill: alphaColor(accent, 0.28)
+  property color selectionTint: alphaColor(accent, 0.25)
   property color controlNormalBorder: border
   property color controlHoverBorder: border
   property color controlFocusBorder: accent
@@ -94,6 +95,10 @@ QtObject {
     return Qt.rgba(color.r, color.g, color.b, Math.max(0, Math.min(1, opacity)))
   }
 
+  function composite(fill, backdrop) {
+    return mixColors(fill, backdrop, fill.a)
+  }
+
   function linearChannel(channel) {
     return channel <= 0.04045
       ? channel / 12.92
@@ -114,8 +119,9 @@ QtObject {
     return (lighter + 0.05) / (darker + 0.05)
   }
 
-  function readableColor(preferred, backdrop) {
-    if (contrastRatio(preferred, backdrop) >= 4.5) return preferred
+  function readableColor(preferred, backdrop, fallback) {
+    if (contrastRatio(composite(preferred, backdrop), backdrop) >= 4.5) return preferred
+    if (fallback && contrastRatio(composite(fallback, backdrop), backdrop) >= 4.5) return fallback
     var black = Qt.rgba(0, 0, 0, 1)
     var white = Qt.rgba(1, 1, 1, 1)
     return contrastRatio(white, backdrop) >= contrastRatio(black, backdrop) ? white : black
@@ -127,6 +133,16 @@ QtObject {
       if (contrastRatio(candidate, bottom) >= 4.5) return candidate
     }
     return readableColor(top, bottom)
+  }
+
+  function readableAccent(preferred, backdrop) {
+    var visibleColor = composite(preferred, backdrop)
+    var contrasting = readableColor(visibleColor, backdrop)
+    for (var amount = 0; amount < 1; amount += 0.1) {
+      var candidate = mixColors(contrasting, visibleColor, amount)
+      if (contrastRatio(candidate, backdrop) >= 4.5) return candidate
+    }
+    return contrasting
   }
 
   function parseTomlSections(raw) {
@@ -295,16 +311,21 @@ QtObject {
     return themePaint(value, fallback, opacity, values).colors[0]
   }
 
-  function controlText(values, state, fallback) {
-    var requested = themeColor(values["controls." + state + "-color"], fallback, 1, values)
-    return readableColor(requested, background)
+  function controlTint(values, state, fallback) {
+    var token = resolveReference(values["controls." + state + "-color"], values).trim().toLowerCase()
+    if (token === "foreground" || token === "text") return foreground
+    if (token === "background") return background
+    if (token === "accent") return accent
+    if (token === "urgent") return urgent
+    if (token === "transparent") return Qt.rgba(0, 0, 0, 0)
+    return themeColor(token, fallback, 1, values)
   }
 
-  function controlFill(values, state, fallback, fallbackAlpha) {
-    var alphaKey = "controls." + state + "-fill-alpha"
-    if (values[alphaKey] === undefined) return fallback
-    var text = themeColor(values["controls." + state + "-color"], foreground, 1, values)
-    return alphaColor(text, numberValue(values[alphaKey], fallbackAlpha, 0))
+  function controlFill(values, state, tint, fallback, fallbackAlpha) {
+    var opacity = numberValue(values["controls." + state + "-fill-alpha"], fallbackAlpha, 0, 1)
+    if (values["controls." + state + "-color"] === undefined
+        && values["controls." + state + "-fill-alpha"] === undefined) return fallback
+    return alphaColor(tint, tint.a * opacity)
   }
 
   function controlBorderColor(values, state, fallback) {
@@ -318,7 +339,10 @@ QtObject {
     var popupBorderAlpha = numberValue(values["popups.border-alpha"], 1, 0, 1)
     activeBorderPaint = themePaint(values["hyprland.active-border"], paletteAccent, 1, values)
     activeBorder = activeBorderPaint.colors[0]
-    background = themeColor(values["popups.background"], paletteBackground, popupBackgroundAlpha, values)
+    var popup = themeColor(values["popups.background"], paletteBackground, 1, values)
+    // A window has no fixed color behind it. Base contrast on an opaque
+    // surface so the wallpaper or another window cannot change readability.
+    background = mixColors(popup, paletteBackground, popup.a * popupBackgroundAlpha)
     foreground = readableColor(themeColor(values["popups.text"], paletteForeground, 1, values), background)
     surface = paletteSurface
     accent = paletteAccent
@@ -336,17 +360,17 @@ QtObject {
     // before any fill below reads them.
     var currentMuted = muted
 
-    controlNormalText = controlText(values, "normal", foreground)
-    controlHoverText = controlText(values, "hover-cursor", foreground)
-    controlFocusText = controlText(values, "focus", foreground)
-    controlSelectedText = controlText(values, "selected", foreground)
-    controlNormalFill = controlFill(values, "normal", surface, 0.04)
-    controlHoverFill = controlFill(values, "hover-cursor", alphaColor(currentMuted, 0.18), 0.08)
-    controlFocusFill = controlFill(values, "focus", alphaColor(accent, 0.28), 0.08)
-    controlSelectedFill = controlFill(values, "selected", alphaColor(accent, 0.28), 0.18)
-    controlPressedFill = values["controls.pressed-fill-alpha"] === undefined
-      ? alphaColor(accent, 0.28)
-      : alphaColor(controlNormalText, numberValue(values["controls.pressed-fill-alpha"], 0.22, 0))
+    controlNormalText = controlTint(values, "normal", foreground)
+    controlHoverText = controlTint(values, "hover-cursor", foreground)
+    controlFocusText = controlTint(values, "focus", controlHoverText)
+    controlSelectedText = controlTint(values, "selected", foreground)
+    controlPressedText = controlTint(values, "pressed", controlHoverText)
+    controlNormalFill = controlFill(values, "normal", controlNormalText, surface, 0.04)
+    controlHoverFill = controlFill(values, "hover-cursor", controlHoverText, alphaColor(currentMuted, 0.18), 0.08)
+    controlFocusFill = controlFill(values, "focus", controlFocusText, controlHoverFill, controlHoverFill.a)
+    controlSelectedFill = controlFill(values, "selected", controlSelectedText, alphaColor(accent, 0.28), 0.18)
+    controlPressedFill = controlFill(values, "pressed", controlPressedText, alphaColor(accent, 0.22), 0.22)
+    selectionTint = controlFill(values, "selection", controlTint(values, "selection", foreground), alphaColor(accent, 0.25), 0.35)
     controlNormalBorder = controlBorderColor(values, "normal", border)
     controlHoverBorder = controlBorderColor(values, "hover-cursor", border)
     controlFocusBorder = controlBorderColor(values, "focus", activeBorder)
@@ -401,6 +425,7 @@ QtObject {
     if (values.foreground) paletteForeground = values.foreground
     if (values.background) paletteBackground = values.background
     if (values.lighter_background) paletteSurface = values.lighter_background
+    else paletteSurface = mixColors(paletteForeground, paletteBackground, 0.06)
     if (values.accent) paletteAccent = values.accent
     if (values.red) paletteUrgent = values.red
     if (values.dark_foreground) paletteBorder = values.dark_foreground

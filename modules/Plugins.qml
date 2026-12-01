@@ -1,7 +1,7 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 // Module: plugins page, with no switch of its own on the panel's list: each
 // installed plugin has its own switch here, through `omarchy plugin
@@ -13,7 +13,9 @@ Column {
   property var status: ({})
   function t(source) { return tool ? tool.t(source) : source }
 
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
+  readonly property color muted: Commons.Color.readableBlend(fg, bg, 0.65)
   readonly property var plugins: status.plugins || []
 
   function kindText(kinds) {
@@ -34,7 +36,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Activa o desactiva tus plugins instalados. Al desactivar un icono de la barra se recuerda su sitio y vuelve ahí al activarlo.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -43,7 +45,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Plugins instalados")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)
@@ -53,7 +55,7 @@ Column {
     textFormat: Text.PlainText
     visible: root.plugins.length === 0
     text: root.t("No hay otros plugins instalados.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -74,6 +76,7 @@ Column {
           description: root.kindText(modelData.kinds)
           checked: modelData.enabled === true
           foreground: root.fg
+          backdrop: root.bg
           onClicked: root.run(["plugins", modelData.enabled ? "off" : "on", modelData.id])
         }
       }
@@ -83,10 +86,12 @@ Column {
       Component {
         id: fixedRow
         BorderSurface {
+          id: fixedSurface
+          readonly property color fillBackdrop: Commons.Color.composite(color, root.bg)
           implicitHeight: Math.max(54, fixedLabels.implicitHeight + Style.spacing.huge)
           radius: Style.cornerRadius
-          color: Style.controlFill(false, false, root.fg, Commons.Color.accent)
-          borderSpec: Border.controlSpec("normal", root.fg, Commons.Color.accent)
+          color: Style.controlFill(modelData.enabled ? "selected" : "normal")
+          borderSpec: Border.controlSpec(modelData.enabled ? "selected" : "normal")
 
           Column {
             id: fixedLabels
@@ -100,7 +105,7 @@ Column {
             Text {
               textFormat: Text.PlainText
               text: modelData.name
-              color: root.fg
+              color: Commons.Color.readableColor(root.fg, fixedSurface.fillBackdrop)
               font.pixelSize: Style.font.subtitle
               font.bold: true
               elide: Text.ElideRight
@@ -110,7 +115,7 @@ Column {
             Text {
               textFormat: Text.PlainText
               text: modelData.enabled ? root.t("Barra completa · en uso") : root.t("Barra completa · se elige con omarchy bar use")
-              color: Commons.Color.muted
+              color: Commons.Color.readableBlend(root.fg, fixedSurface.fillBackdrop, 0.65)
               font.pixelSize: Style.font.caption
               wrapMode: Text.WordWrap
               width: parent.width

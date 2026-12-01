@@ -1,6 +1,6 @@
 pragma Singleton
 import QtQuick
-import qs.Commons as Commons
+import "." as Commons
 
 QtObject {
   id: root
@@ -67,10 +67,15 @@ QtObject {
     return Commons.Color.controlNormalFill
   }
 
-  function controlText(state, fallback) {
-    if (state === "selected") return Commons.Color.controlSelectedText
-    if (state === "focus") return Commons.Color.controlFocusText
-    if (state === "hover-cursor" || state === "pressed") return Commons.Color.controlHoverText
-    return Commons.Color.controlNormalText || fallback
+  function controlText(state, foreground, backdrop) {
+    if (state === "disabled") return Commons.Color.readableBlend(foreground, backdrop, 0.6)
+
+    var preferred = foreground
+    if (state === "normal") preferred = Commons.Color.controlNormalText
+    else if (state === "selected") preferred = Commons.Color.controlSelectedText
+    else if (state === "focus") preferred = Commons.Color.controlFocusText
+    else if (state === "hover-cursor") preferred = Commons.Color.controlHoverText
+    else if (state === "pressed") preferred = Commons.Color.controlPressedText
+    return Commons.Color.readableColor(preferred, backdrop, foreground)
   }
 }

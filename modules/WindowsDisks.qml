@@ -1,7 +1,7 @@
 import QtQuick
-import qs.Commons
-import qs.Commons as Commons
-import qs.Ui
+import "../Commons"
+import "../Commons" as Commons
+import "../Ui"
 
 // Module: windows-disks page. The install button lives on the panel's list;
 // here the user adds up to two mounted disks or whole home folders. Each
@@ -13,7 +13,9 @@ Column {
   property var status: ({})
   function t(source) { return tool ? tool.t(source) : source }
 
-  readonly property color fg: tool ? tool.barForeground : Commons.Color.foreground
+  readonly property color fg: tool ? tool.contentForeground : Commons.Color.foreground
+  readonly property color bg: tool ? tool.contentBackground : Commons.Color.background
+  readonly property color muted: Commons.Color.readableBlend(fg, bg, 0.65)
   readonly property bool active: status.enabled === true
   readonly property bool vmInstalled: status.vmInstalled === true
   readonly property var shareableDisks: (status.disks || []).filter(disk => disk.shareable)
@@ -100,7 +102,7 @@ Column {
     text: root.vmInstalled
       ? root.t("Añade hasta 2 discos. En Windows salen en \\\\host.lan, junto a la carpeta Shared. Los cambios piden tu contraseña y se ven al volver a abrir Windows.")
       : root.t("Instala Windows desde el menú de Omarchy para usar esto.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -109,7 +111,7 @@ Column {
   Text {
     textFormat: Text.PlainText
     text: root.t("Discos (") + (root.status.disks ? root.status.disks.length : 0) + root.t(" de ") + (root.status.max || 2) + ")"
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)
@@ -119,7 +121,7 @@ Column {
     textFormat: Text.PlainText
     visible: root.rows.length === 0
     text: root.t("No hay discos montados en /mnt, /media o /run/media.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width
@@ -136,7 +138,8 @@ Column {
       actionText: modelData.selected ? root.t("Quitar") : modelData.shareable ? root.t("Añadir") : ""
       actionEnabled: !root.tool || !root.tool.busy
       foreground: root.fg
-      opacity: root.active || modelData.selected ? 1 : 0.6
+      backdrop: root.bg
+      active: modelData.selected
       onClicked: modelData.selected
         ? root.run(["windows-disks", "remove", modelData.path])
         : root.run(["windows-disks", "add", modelData.path].concat(modelData.label ? [modelData.label] : []))
@@ -152,6 +155,7 @@ Column {
       width: parent.width - addButton.width - parent.spacing
       placeholderText: root.t("Disco montado o carpeta personal")
       foreground: root.fg
+      backdrop: root.bg
       onAccepted: root.addPath()
       onActiveFocusChanged: if (root.tool) root.tool.typing = activeFocus
       Keys.onEscapePressed: { focus = false; if (root.tool) root.tool.close() }
@@ -162,6 +166,7 @@ Column {
       text: root.t("Añadir")
       bordered: true
       foreground: root.fg
+      backdrop: root.bg
       anchors.verticalCenter: pathField.verticalCenter
       onClicked: root.addPath()
     }
@@ -172,7 +177,7 @@ Column {
     textFormat: Text.PlainText
     visible: root.active && root.shareableDisks.length > 0
     text: root.t("Letras en Windows")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.caption
     font.bold: true
     topPadding: Style.space(4)
@@ -203,6 +208,7 @@ Column {
         text: modelData.letter + ":"
         bordered: true
         foreground: root.fg
+        backdrop: root.bg
         anchors.right: parent.right
         onClicked: root.run(["windows-disks", "letter", modelData.path, "next"])
       }
@@ -215,7 +221,7 @@ Column {
     text: root.status.lettersSet
       ? root.t("Si cambias letras o discos, vuelve a abrir \"Activar discos\" en Windows.")
       : root.t("Para que salgan con su letra, abre una vez en Windows: escritorio › Shared › Omarchy Tool › Discos › Activar discos.")
-    color: Commons.Color.muted
+    color: root.muted
     font.pixelSize: Style.font.bodySmall
     wrapMode: Text.Wrap
     width: parent.width

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.48
+
+- Keep Omarchy Tool rows, controls, and messages legible in light and dark themes.
+- Honor zero-width borders and keep translucent gradients out of control fills.
+
 ## 0.0.47
 
 - Opening an EXE or MSI with Proton creates a private log with command output,
