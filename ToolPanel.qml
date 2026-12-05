@@ -287,6 +287,14 @@ Scope {
     return root.t("Instalado. Abre Archivos para ver Este equipo.")
   }
 
+  // Description of a list row. While its action runs the feedback replaces it,
+  // but an empty feedback keeps the description so the row never shrinks.
+  function rowHint(module) {
+    return (root.busy && root.activeAction[0] === module.id ? root.feedback : "")
+      || (module.id === "disk-tiles" ? root.diskTilesMessage() : "")
+      || module.hint || (root.moduleDetails[module.id] || {}).description || ""
+  }
+
   function completeFeedback(readable) {
     if (root.pendingFeedback === null) return
     var done = root.pendingFeedback
@@ -424,6 +432,8 @@ Scope {
     onClosed: root.close()
     implicitWidth: 560
     implicitHeight: 720
+    // Never narrower than the content minimum plus the panel padding.
+    minimumSize: Qt.size(Style.spacing.contentMinWidth + 2 * Style.spacing.panelPadding, 0)
     title: "Omarchy Tool"
     color: "transparent"
 
@@ -550,11 +560,7 @@ Scope {
                     title: modelData.title
                     icon: root.moduleIcon(modelData)
                     iconFont: root.hasIconFont ? root.iconFont : ""
-                    // While busy the feedback replaces the description, but an
-                    // empty feedback keeps the description so the row never shrinks.
-                    hint: (root.busy && root.activeAction[0] === modelData.id ? root.feedback : "")
-                      || (modelData.id === "disk-tiles" ? root.diskTilesMessage() : "")
-                      || modelData.hint || (root.moduleDetails[modelData.id] || {}).description || ""
+                    hint: root.rowHint(modelData)
                     checked: parent.on
                     switchable: modelData.switchable !== false
                     installable: modelData.installable === true
@@ -588,6 +594,7 @@ Scope {
 
             Text {
               textFormat: Text.PlainText
+              // Always shown in full: the busy row elides it to one line.
               visible: root.feedback !== ""
               text: root.feedback
               color: root.contentForeground

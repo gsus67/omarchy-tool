@@ -75,6 +75,8 @@ class PanelLayout(unittest.TestCase):
         self.assertIn("width: Math.max(Style.spacing.contentMinWidth, "
                       "Math.min(Style.spacing.contentMaxWidth, scroller.width))", panel)
         self.assertIn("x: Math.max(0, (scroller.width - width) / 2)", panel)
+        self.assertRegex(panel, r"minimumSize:\s*Qt\.size\(\s*Style\.spacing\.contentMinWidth\s*"
+                                r"\+\s*2\s*\*\s*Style\.spacing\.panelPadding\s*,")
 
     def test_module_rows(self):
         panel = PANEL.read_text()
@@ -90,13 +92,9 @@ class PanelLayout(unittest.TestCase):
     def test_busy_row_keeps_its_description_and_height(self):
         # The feedback is empty until the action ends; the row must fall back to
         # the description so the hint stays non-empty and the row stays 52 px.
+        # The order itself runs in Node (PanelNavigation.test_row_hint_order).
         panel = PANEL.read_text()
-        hint = re.search(r"\n {20}hint: ([\s\S]*?)\n {20}checked:", panel)
-        self.assertIsNotNone(hint)
-        busy, rest = hint[1].split("\n", 1)
-        self.assertEqual(busy.strip(), '(root.busy && root.activeAction[0] === modelData.id ? root.feedback : "")')
-        self.assertIn("|| modelData.hint || (root.moduleDetails[modelData.id] || {}).description", rest)
-        self.assertNotRegex(hint[1], r"root\.feedback\s*\n\s*:")
+        self.assertRegex(panel, r"\bhint:\s*root\.rowHint\(modelData\)")
         self.assertIn('visible: entry.hint !== ""', module_button())
 
     def test_installed_is_a_pill_not_the_focus_colour(self):
@@ -322,6 +320,56 @@ assert.equal(root.sectionTitle('network-ip'), 'Sistema');
 assert.equal(root.sectionTitle('web-devices'), 'Extensiones');
 assert.equal(root.sectionTitle('windows-vm'), '');
 """)
+
+    def run_feedback(self, checks):
+        panel = PANEL.read_text()
+        self.run_navigation(
+            "root.t = text => text; root.busy = false; root.activeAction = [];\n"
+            "root.status = {modules: {}};\n"
+            "root.moduleDetails = {'exe-icons': {description: 'Icon description'}, "
+            "'disk-tiles': {description: 'Disk description'}};\n"
+            "Object.defineProperty(root, 'listModules', "
+            "{get() { return root.tabModules(root.shownTabId()); }});\n"
+            + "\n".join(function(panel, name) for name in
+                        ("moduleStatus", "diskTilesMessage", "rowHint"))
+            + "\n" + checks
+        )
+
+    def test_row_hint_order(self):
+        # Busy feedback, then the disk-tiles message, then the hint, then the description.
+        self.run_feedback("""
+const icons = {id: 'exe-icons'};
+const disks = {id: 'disk-tiles'};
+const usb = {id: 'usb-windows', hint: 'Usb hint'};
+assert.equal(root.rowHint(icons), 'Icon description');
+assert.equal(root.rowHint(usb), 'Usb hint');
+assert.equal(root.rowHint({id: 'nothing'}), '');
+
+root.busy = true; root.activeAction = ['exe-icons', 'enable'];
+assert.equal(root.rowHint(icons), 'Icon description', 'empty feedback keeps the description');
+root.feedback = 'Working';
+assert.equal(root.rowHint(icons), 'Working');
+assert.equal(root.rowHint(usb), 'Usb hint', 'only the busy row shows the feedback');
+root.busy = false;
+assert.equal(root.rowHint(icons), 'Icon description', 'feedback leaves the row once idle');
+
+assert.equal(root.rowHint(disks), 'Disk description');
+root.status.modules['disk-tiles'] = {enabled: true, applied: true, ready: true};
+assert.equal(root.rowHint(disks), 'Vista lista para usar.');
+root.busy = true; root.activeAction = ['disk-tiles', 'enable'];
+assert.equal(root.rowHint(disks), 'Working', 'busy feedback beats the disk message');
+root.feedback = '';
+assert.equal(root.rowHint(disks), 'Vista lista para usar.');
+""")
+
+    def test_feedback_line_is_never_hidden_by_the_row(self):
+        # The busy row elides to one line, so the full feedback must stay below.
+        panel = PANEL.read_text()
+        self.assertNotIn("feedbackInRow", panel)
+        match = re.search(r'Text \{[^{}]*?text:\s*root\.feedback\b[^{}]*\}', panel)
+        self.assertIsNotNone(match)
+        self.assertRegex(match.group(0), r'visible:\s*root\.feedback\s*!==\s*""\s*\n')
+        self.assertIn("wrapMode: Text.Wrap", match.group(0))
 
     def test_ipc_list_keeps_tab_order_without_flat_map(self):
         # Quickshell's QML engine has no Array.prototype.flatMap; Node does.
