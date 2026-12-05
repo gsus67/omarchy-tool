@@ -12,7 +12,7 @@ starts, finishes or fails. Disk tiles distinguishes installed files from a loade
 was already running, it asks you to close and reopen it. Automatic startup
 sync does not generate notifications.
 
-![Omarchy Tool panel](preview.png)
+![Omarchy Tool panel, System tab](preview.png)
 
 The panel, its modules, states and notifications follow the system language
 (`LC_ALL`, `LC_MESSAGES`, `LANG`). English and Spanish are included; other
@@ -68,7 +68,7 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-This checkout builds version **0.0.48**. Clone the repository to build and
+This checkout builds version **0.0.49**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash
@@ -183,7 +183,7 @@ runtimes/caches:
 
 ## Modules
 
-### Disk tiles (Extras)
+### Disk tiles
 
 Install this feature to open Files on **This PC**, with disk cards, usage bars and free/total
 space. Opening a drive navigates normally in Nautilus; explicit folder launches
@@ -369,15 +369,20 @@ Note: with access, any program in your session can talk to that device (for a
 keyboard, that includes reading what you type). Add the devices you want to
 configure and remove access when you finish.
 
-### Extras
+### Tabs
 
-Open **Omarchy › Extras** or **System › Extras** to access the sub-modules.
-Use **Install** or **Uninstall** on features that add system components. Click
-a name to open its page. Its back arrow returns to Extras.
+The panel opens on **System**. **Windows VM**
+contains the available Windows modules and is hidden when none are available.
+Click a tab or use **←** and **→** while the list is visible. **Tab** and
+**Shift+Tab** follow the normal focus order. Click a module name to open
+its page. The back arrow, **Esc**, and the mouse Back button return to its
+tab. The mouse Back button has no effect in the list.
+
+Use **Install** or **Uninstall** on features that add system components.
 
 ### .exe icons
 
-Under **Omarchy › Extras**, makes Files (Nautilus) show each Windows program's own icon.
+In the **System** tab, makes Files (Nautilus) show each Windows program's own icon.
 Enabling installs `icoutils` if missing and copies the versioned
 `bin/exe-thumbnailer` to `/usr/local/bin/omarchy-tool-exe-thumbnailer`, owned
 by root with mode 0755. Nautilus runs thumbnailers inside a bubblewrap sandbox
@@ -400,7 +405,7 @@ already installed or that another package depends on. The same rule applies to
 
 ### Open .exe with Proton
 
-Under **Omarchy › Extras**, double-click Windows programs (`.exe`/`.msi`) to run
+In the **System** tab, double-click Windows programs (`.exe`/`.msi`) to run
 with GE-Proton through `umu-run`. Enabling installs `umu-launcher` with
 `pacman -S --needed --noconfirm umu-launcher` in one `pkexec` prompt only when
 missing. If `multilib` is disabled, it reports an error without changing
@@ -444,7 +449,7 @@ XDG data/cache locations and umu's `UMU_FOLDERS_PATH` are respected.
 
 ### Proton saves
 
-An entry of its own under **Omarchy › Extras**. Its switch is the automatic copy;
+An entry of its own in the **System** tab. Its switch is the automatic copy;
 clicking its name opens the page. It copies what
 Windows programs keep in the Proton prefix to one archive and restores it later.
 It works with **Open .exe with Proton** off, as long as the prefix exists.
@@ -467,7 +472,7 @@ It works with **Open .exe with Proton** off, as long as the prefix exists.
   uninstalling would delete is refused. Copies are private (`0700`/`0600`);
   disks without Unix permissions, like NTFS, can't enforce that, and a disk shared
   with the Windows VM exposes them there. `AppData` can hold programs' sessions.
-- **Automatic copy at startup:** the entry's switch in Extras, off until you turn
+- **Automatic copy at startup:** the entry's switch in the System tab, off until you turn
   it on. It needs a chosen folder: without one, turning it on shows a notice in red
   and it stays off. Go into the entry, press **Apply**, then turn it on. It runs once when the
   Omarchy shell starts, from the plugin's existing startup step: no service, timer
@@ -481,7 +486,7 @@ Disabling or uninstalling never touches a copy.
 
 ### Cleanup
 
-An entry of its own under **Omarchy › Extras**, with no switch: nothing stays on
+An entry of its own in the **System** tab, with no switch: nothing stays on
 and nothing runs in the background. Sizes are worked out when you open the page,
 as real disk use. A row with nothing to clean, or whose tool is missing, isn't
 shown. Every **Clean** first says what will go and how much, and asks to confirm.
@@ -514,7 +519,7 @@ program keeps leaving files in `/tmp`, that is for that program to fix.
 
 ### Network per adapter
 
-Under **Omarchy › Extras**, lets you pick the adapter (Ethernet or Wi-Fi) when
+In the **System** tab, lets you pick the adapter (Ethernet or Wi-Fi) when
 changing its IP or DNS from the Omarchy menu:
 
 - **Setup › Network › IP** › *adapter*: **DHCP** gets the address and gateway
@@ -613,10 +618,9 @@ omarchy-tool plugins on|off io.github.gsus67.omarchy-taskbar
    to `bin/uninstall.sh`.
 2. `modules/<Name>.qml`: the module page. It receives `status` and calls
    `tool.run([...])`.
-3. Add it to the `modules` list in `ToolPanel.qml`, with its `group`, next to
-   the others in its group. The panel shows it under the group title, with its
-   name and its switch. For an Extras sub-module, use `parent: "extras"`
-   instead of `group`; both levels reuse the same row component.
+3. Add it to the `modules` list in `ToolPanel.qml`. Set `tab: "omarchy"` or
+   `tab: "windows"` and place it in display order within that tab. The panel
+   shows the module's name and its control, if it has one.
 
 ## Tests
 

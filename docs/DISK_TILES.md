@@ -1,6 +1,6 @@
 # Disk tiles / Discos en mosaicos
 
-`Extras → Discos en mosaicos` is an opt-in Nautilus extension, not a separate
+`Discos en mosaicos` (pestaña Sistema) is an opt-in Nautilus extension, not a separate
 file manager. Default new Files windows open on `computer:///` (This PC / Este
 equipo). Each mounted filesystem has a card with its name, free/total space and
 a usage bar. Below 10% free, the bar uses the theme's error colour. Clicking a

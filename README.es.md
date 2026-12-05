@@ -58,7 +58,7 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.48**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.49**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
@@ -174,7 +174,7 @@ gestionados por umu:
 
 ## Módulos
 
-### Discos en mosaicos (Extras)
+### Discos en mosaicos
 
 Instala esta función para abrir Archivos en **Este equipo**, con los discos en mosaicos,
 barra de ocupación y espacio libre y total. Al abrir un disco navegas normalmente
@@ -369,15 +369,21 @@ Ojo: con acceso, cualquier programa de tu sesión puede hablar con ese
 dispositivo (en un teclado, también leer lo que escribes). Añade los dispositivos
 que quieras configurar y retira el acceso al terminar.
 
-### Extras
+### Pestañas
 
-Abre **Omarchy › Extras** o **Sistema › Extras** para acceder a los submódulos.
+El panel abre en **Sistema**. **VM de Windows**
+contiene los módulos disponibles de Windows y se oculta si no hay ninguno.
+Pulsa una pestaña o usa **←** y **→** mientras se muestra la lista. **Tab** y
+**Mayús+Tab** siguen el orden de foco habitual. Pulsa el nombre de un módulo
+para abrir su página. La flecha de vuelta, **Esc** y el botón Atrás del ratón
+vuelven a su pestaña. En la lista, el botón Atrás del ratón no hace nada.
+
 Usa **Instalar** o **Desinstalar** en las funciones que añaden componentes al
-sistema. Pulsa un nombre para abrir su página. La flecha vuelve a Extras.
+sistema.
 
 ### Iconos de .exe
 
-En **Omarchy › Extras**, hace que Archivos (Nautilus) muestre el icono propio
+En la pestaña **Sistema**, hace que Archivos (Nautilus) muestre el icono propio
 de cada programa de Windows. Al activar, instala `icoutils` si falta y copia
 `bin/exe-thumbnailer`, versionado en el plugin, a
 `/usr/local/bin/omarchy-tool-exe-thumbnailer`, de root y con permisos 0755.
@@ -402,7 +408,7 @@ a `umu-launcher` al retirar el módulo de Proton o desinstalar Tool.
 
 ### Abrir .exe con Proton
 
-En **Omarchy › Extras**, abre programas de Windows (`.exe`/`.msi`) con doble
+En la pestaña **Sistema**, abre programas de Windows (`.exe`/`.msi`) con doble
 clic para ejecutarlos con GE-Proton mediante `umu-run`. Al activar, instala
 `umu-launcher` con `pacman -S --needed --noconfirm umu-launcher` en una sola
 petición de `pkexec` solo si falta. Si `multilib` está deshabilitado, muestra
@@ -447,7 +453,7 @@ Se respetan las rutas XDG de datos/caché y `UMU_FOLDERS_PATH` de umu.
 
 ### Copias de Proton
 
-Una entrada propia en **Omarchy › Extras**. Su interruptor es la copia automática;
+Una entrada propia en la pestaña **Sistema**. Su interruptor es la copia automática;
 un clic en su nombre abre la página. Copia a un archivo lo
 que los programas de Windows guardan en el prefijo de Proton, y lo restaura después.
 Funciona con **Abrir .exe con Proton** desactivado, siempre que el prefijo exista.
@@ -471,7 +477,7 @@ Funciona con **Abrir .exe con Proton** desactivado, siempre que el prefijo exist
   (`0700`/`0600`); los discos sin permisos Unix, como NTFS, no pueden garantizarlo,
   y un disco compartido con la VM de Windows las deja visibles allí. `AppData` puede
   contener sesiones de programas.
-- **Copia automática al encender:** el interruptor de la entrada en Extras, apagado
+- **Copia automática al encender:** el interruptor de la entrada en la pestaña Sistema, apagado
   hasta que lo actives. Necesita una carpeta elegida: sin ella, al activarlo sale un
   aviso en rojo y sigue apagado. Entra en la entrada, pulsa **Aplicar** y actívalo. Se hace una vez al
   iniciar el shell de Omarchy, desde el paso de arranque que el plugin ya tiene: sin
@@ -485,7 +491,7 @@ Desactivar o desinstalar nunca toca una copia.
 
 ### Limpieza
 
-Una entrada propia en **Omarchy › Extras**, sin interruptor: nada queda activado ni
+Una entrada propia en la pestaña **Sistema**, sin interruptor: nada queda activado ni
 corre en segundo plano. Los tamaños se calculan al abrir la página, como espacio
 real ocupado. Una fila sin nada que limpiar, o cuya herramienta no esté, no se
 muestra. Cada **Limpiar** dice antes qué se va y cuánto, y pide confirmar. Una
@@ -519,7 +525,7 @@ ese programa.
 
 ### Red por adaptador
 
-En **Omarchy › Extras**, permite elegir el adaptador (cable o Wi-Fi) al cambiar
+En la pestaña **Sistema**, permite elegir el adaptador (cable o Wi-Fi) al cambiar
 su IP o sus DNS desde el menú de Omarchy:
 
 - **Setup › Network › IP** › *adaptador*: **DHCP** vuelve a recibir la dirección
@@ -621,10 +627,9 @@ omarchy-tool plugins on|off io.github.gsus67.omarchy-taskbar
    algo fuera de su carpeta, añade su limpieza a `bin/uninstall.sh`.
 2. `modules/<Nombre>.qml`: la página del módulo. Recibe `status` y llama a
    `tool.run([...])`.
-3. Añádelo a la lista `modules` de `ToolPanel.qml`, con su `group`, junto a los
-   demás de su grupo. En el panel sale bajo el título del grupo, con su nombre y
-   su interruptor. Para un submódulo de Extras, usa `parent: "extras"` en
-   lugar de `group`; ambos niveles comparten el componente de fila.
+3. Añádelo a la lista `modules` de `ToolPanel.qml`. Usa `tab: "omarchy"` o
+   `tab: "windows"` y colócalo en el orden de aparición de esa pestaña. El
+   panel muestra el nombre del módulo y su control, si lo tiene.
 
 ## Pruebas
 

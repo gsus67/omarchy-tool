@@ -248,7 +248,7 @@ class CleanupPage(unittest.TestCase):
 
     def test_the_page_is_an_entry_without_a_switch_that_reads_by_itself(self):
         panel = (ROOT / "ToolPanel.qml").read_text()
-        self.assertRegex(panel, r'id: "cleanup", parent: "extras", title: root\.t\("Limpieza"\), '
+        self.assertRegex(panel, r'id: "cleanup", tab: "omarchy", title: root\.t\("Limpieza"\), '
                                 r'source: "modules/Cleanup\.qml", switchable: false')
         self.assertIn("ToggleSwitch", SOURCE)
         self.assertIn("root.activeRead === null && !root.pendingRead", SOURCE, "Limpiar looks unavailable while reading")

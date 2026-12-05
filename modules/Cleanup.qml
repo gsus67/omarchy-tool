@@ -4,7 +4,7 @@ import "../Commons"
 import "../Commons" as Commons
 import "../Ui"
 
-// Module: cleanup, in Extras, with no switch: nothing stays on. One row per thing
+// Module: cleanup, in the System tab, with no switch. One row per thing
 // to clean, each with its own Limpiar and a confirmation that says what will go.
 // Inside Caché de programas, a switch per program marks what the outer Limpiar
 // removes. tool.run discards output, so the page reads with its own Process;

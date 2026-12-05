@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Module: proton-saves. Its switch in Extras is the automatic copy at startup, which
+# Module: proton-saves. Its switch in the System tab enables automatic copies at startup, which
 # needs a folder the user chose. Saving and loading work without it: they are the
 # exe-proton module's saves-* actions, and the copy itself is exe_proton_startup.
 

@@ -238,7 +238,7 @@ assert.equal(root.feedback, 'Copia automática activada.');
         result = subprocess.run([shutil.which("node"), "-e", program], capture_output=True, text=True, timeout=10, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_the_switch_lives_in_extras_not_on_the_page(self):
+    def test_the_switch_lives_in_the_omarchy_tab_not_on_the_page(self):
         self.assertNotIn("saves-auto", SOURCE)
         self.assertNotIn("setAuto", SOURCE)
 
@@ -267,7 +267,7 @@ assert.equal(root.error, 'Primero elige la carpeta', 'the red notice stays');
 
     def test_copies_have_their_own_entry_apart_from_the_proton_switch(self):
         panel = (ROOT / "ToolPanel.qml").read_text()
-        self.assertRegex(panel, r'id: "proton-saves", parent: "extras", title: root\.t\("Copias de Proton"\), '
+        self.assertRegex(panel, r'id: "proton-saves", tab: "omarchy", title: root\.t\("Copias de Proton"\), '
                                 r'source: "modules/ProtonSaves\.qml" \}')
         self.assertNotIn("saves-", (ROOT / "modules/ExeProton.qml").read_text())
 
