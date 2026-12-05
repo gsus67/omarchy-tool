@@ -3,7 +3,7 @@ import "../Commons"
 import "../Commons" as Commons
 import "../Ui"
 
-// Module: network-ip. The switch lives in Extras. Each connected adapter gets
+// Module: network-ip. The switch lives in the System tab. Each connected adapter gets
 // IP (DHCP or static) and DNS (DHCP, Cloudflare, Google or own servers)
 // buttons here, the same choices its rows offer in Omarchy's menu (Setup ›
 // Network › IP and › DNS). Values go to the backend as plain arguments and

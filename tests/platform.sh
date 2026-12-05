@@ -71,7 +71,7 @@ check "platform: VM gone, the shortcut and its loader go" '[[ ! -e $f1/hypr/omar
 if "$qs_ipc_available"; then
   arch_list=$(app_ipc arch_run list)
   check "platform: the app hides Omarchy-only modules" \
-    '[[ ,$arch_list, == *,extras,* && ,$arch_list, != *,windows-disks,* && ,$arch_list, != *,usb-windows,* && ,$arch_list, != *,plugins,* ]]'
+    '[[ ,$arch_list, == *,cleanup,* && ,$arch_list, != *,windows-disks,* && ,$arch_list, != *,usb-windows,* && ,$arch_list, != *,plugins,* ]]'
   if [[ $(uname -m) == x86_64 ]]; then
     check "platform: the app lists Windows VM setup on Arch" '[[ ,$arch_list, == *,windows-vm,* ]]'
   fi

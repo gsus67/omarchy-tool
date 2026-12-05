@@ -7,8 +7,8 @@ import "Commons"
 import "Commons" as Commons
 import "Ui"
 
-// Omarchy Tool standalone window. It opens on a list with one button per
-// module; a button opens that module's own page.
+// Omarchy Tool standalone window. It opens on the System tab; a module
+// button opens that module's own page.
 //
 // All state and side effects live in bin/omarchy-tool; this file only shows
 // `omarchy-tool status` and runs module actions. Each module's page is a QML
@@ -55,8 +55,12 @@ Scope {
         diskTiles: root.moduleStatus("disk-tiles") })
     }
     function list(): string {
-      return root.listModules.map(function(m) { return m.id }).join(",")
+      // Quickshell's QML engine lacks the flat-map array helper, so reduce+concat is used.
+      return root.availableTabs().reduce(function(ids, tab) {
+        return ids.concat(root.tabModules(tab.id).map(function(module) { return module.id }))
+      }, []).join(",")
     }
+    function tab(): string { return root.shownTabId() }
     function setEnabled(id: string, enabled: bool): bool {
       var module = root.modules.filter(function(m) { return m.id === id && m.switchable !== false })[0]
       if (!module || root.busy || !root.moduleAvailable(id)) return false
@@ -75,30 +79,101 @@ Scope {
     }
   }
 
-  // Listed in this order, under a header per group; keep a group's modules
-  // next to each other.
+  readonly property var tabs: [
+    { id: "omarchy", title: root.t("Sistema") },
+    { id: "windows", title: root.t("VM de Windows") }
+  ]
+  property string currentTab: "omarchy"
+
+  // Modules appear in this order within their tabs.
   readonly property var modules: [
-    { id: "windows-vm", group: "Windows", title: root.t("Máquina virtual de Windows"), source: "modules/WindowsVm.qml", switchable: false },
-    { id: "windows-disks", group: "Windows", title: root.t("Discos en Windows"), source: "modules/WindowsDisks.qml", installable: true },
-    { id: "usb-windows", group: "Windows", title: root.t("Periféricos en Windows"), hint: root.onOmarchy ? root.t("SUPER + ALT + U: devolver todo a Linux") : "", source: "modules/UsbWindows.qml", installable: true },
-    { id: "web-devices", group: root.t("Navegador"), title: root.t("Periféricos en navegador"), source: "modules/WebDevices.qml", installable: true },
-    { id: "extras", group: root.onOmarchy ? "Omarchy" : root.t("Sistema"), title: root.t("Extras"), switchable: false },
-    { id: "disk-tiles", parent: "extras", title: root.t("Discos en mosaicos"), source: "modules/DiskTiles.qml", installable: true },
-    { id: "exe-icons", parent: "extras", title: root.t("Iconos de .exe"), source: "modules/ExeIcons.qml", installable: true },
-    { id: "exe-proton", parent: "extras", title: root.t("Abrir .exe con Proton"), source: "modules/ExeProton.qml", installable: true },
-    { id: "proton-saves", parent: "extras", title: root.t("Copias de Proton"), source: "modules/ProtonSaves.qml" },
-    { id: "cleanup", parent: "extras", title: root.t("Limpieza"), source: "modules/Cleanup.qml", switchable: false },
-    { id: "network-ip", parent: "extras", title: root.t("Red por adaptador"), source: "modules/NetworkIp.qml", installable: true },
-    { id: "plugins", group: "Omarchy", title: root.t("Plugins"), source: "modules/Plugins.qml", switchable: false }
+    { id: "disk-tiles", tab: "omarchy", title: root.t("Discos en mosaicos"), source: "modules/DiskTiles.qml", installable: true },
+    { id: "exe-icons", tab: "omarchy", title: root.t("Iconos de .exe"), source: "modules/ExeIcons.qml", installable: true },
+    { id: "exe-proton", tab: "omarchy", title: root.t("Abrir .exe con Proton"), source: "modules/ExeProton.qml", installable: true },
+    { id: "proton-saves", tab: "omarchy", title: root.t("Copias de Proton"), source: "modules/ProtonSaves.qml" },
+    { id: "cleanup", tab: "omarchy", title: root.t("Limpieza"), source: "modules/Cleanup.qml", switchable: false },
+    { id: "network-ip", tab: "omarchy", title: root.t("Red por adaptador"), source: "modules/NetworkIp.qml", installable: true },
+    { id: "plugins", tab: "omarchy", title: root.t("Plugins"), source: "modules/Plugins.qml", switchable: false },
+    { id: "web-devices", tab: "omarchy", title: root.t("Periféricos en navegador"), source: "modules/WebDevices.qml", installable: true },
+    { id: "windows-vm", tab: "windows", title: root.t("Máquina virtual de Windows"), source: "modules/WindowsVm.qml", switchable: false },
+    { id: "windows-disks", tab: "windows", title: root.t("Discos en Windows"), source: "modules/WindowsDisks.qml", installable: true },
+    { id: "usb-windows", tab: "windows", title: root.t("Periféricos en Windows"), hint: root.onOmarchy ? root.t("SUPER + ALT + U: devolver todo a Linux") : "", source: "modules/UsbWindows.qml", installable: true }
   ]
 
-  // Both levels use the same list delegate and ModuleButton below.
-  // A module the backend reports as unavailable on this system is left out;
-  // a status without `available` (older backend) shows everything.
-  readonly property var listModules: modules.filter(function(module) {
-    return (current === null ? !module.parent : current.id === "extras" && module.parent === "extras")
-      && root.moduleAvailable(module.id)
+  // Headings over the System tab list. Each lists its modules in the order
+  // above; the Windows VM tab has no headings.
+  readonly property var sections: [
+    { tab: "omarchy", title: root.t("Windows y Proton"), ids: ["disk-tiles", "exe-icons", "exe-proton", "proton-saves"] },
+    { tab: "omarchy", title: root.t("Sistema"), ids: ["cleanup", "network-ip"] },
+    { tab: "omarchy", title: root.t("Extensiones"), ids: ["plugins", "web-devices"] }
+  ]
+  function sectionTitle(moduleId) {
+    var section = sections.filter(function(s) { return s.ids.indexOf(moduleId) >= 0 })[0]
+    return section ? section.title : ""
+  }
+
+  // Row icon (Nerd Font code point) and one-line description per module.
+  readonly property var moduleDetails: ({
+    "disk-tiles": { icon: 0xF02CA, description: root.t("Muestra los discos como mosaicos en Archivos.") },
+    "exe-icons": { icon: 0xF02E9, description: root.t("Archivos muestra el icono propio de cada .exe.") },
+    "exe-proton": { icon: 0xF05B3, description: root.t("Abre .exe y .msi con doble clic.") },
+    "proton-saves": { icon: 0xF0193, description: root.t("Guarda y recupera partidas y datos.") },
+    "cleanup": { icon: 0xF00E2, description: root.t("Libera espacio de cachés y registros.") },
+    "network-ip": { icon: 0xF0317, description: root.t("IP y DNS para cada adaptador.") },
+    "plugins": { icon: 0xF0431, description: root.t("Activa o desactiva tus plugins.") },
+    "web-devices": { icon: 0xF0553, description: root.t("Dispositivos USB para páginas web.") },
+    "windows-vm": { icon: 0xF0379, description: root.t("Crea, arranca y conecta Windows.") },
+    "windows-disks": { icon: 0xF02CA, description: root.t("Comparte discos con Windows.") },
+    "usb-windows": { icon: 0xF0553, description: root.t("Pasa dispositivos USB a Windows.") }
   })
+  readonly property string iconFont: "JetBrainsMono Nerd Font"
+  readonly property bool hasIconFont: Qt.fontFamilies().indexOf(iconFont) >= 0
+  function moduleIcon(module) {
+    var details = moduleDetails[module.id]
+    if (hasIconFont && details) return String.fromCodePoint(details.icon)
+    return module.title.charAt(0).toUpperCase()
+  }
+
+  // Hide unavailable modules and tabs that have no modules to show.
+  // The ids string only notifies when it really changes, so status refreshes keep the
+  // tab Repeater (and its focused tab) instead of rebuilding it.
+  readonly property string visibleTabIds: availableTabs().map(function(tab) { return tab.id }).join(",")
+  readonly property var visibleTabs: tabs.filter(function(tab) {
+    return root.visibleTabIds.split(",").indexOf(tab.id) >= 0
+  })
+  readonly property var listModules: tabModules(shownTabId())
+
+  function tabModules(tabId) {
+    return modules.filter(function(module) {
+      return module.tab === tabId && root.moduleAvailable(module.id)
+    })
+  }
+
+  function availableTabs() {
+    return tabs.filter(function(tab) { return root.tabModules(tab.id).length > 0 })
+  }
+
+  function shownTabId() {
+    var available = availableTabs()
+    if (available.some(function(tab) { return tab.id === currentTab })) return currentTab
+    return available.length > 0 ? available[0].id : "omarchy"
+  }
+
+  function selectTab(tabId) {
+    if (!availableTabs().some(function(tab) { return tab.id === tabId })) return
+    currentTab = tabId
+    current = null
+    cursorIndex = -1
+  }
+
+  function cycleTab(delta) {
+    var available = availableTabs()
+    var shown = shownTabId()
+    var index = available.findIndex(function(tab) { return tab.id === shown })
+    var next = available[index + delta]
+    if (next) selectTab(next.id)
+  }
+
   // Omarchy unless the backend says otherwise.
   readonly property bool onOmarchy: !(status && status.platform && status.platform.omarchy === false)
   function moduleAvailable(id) {
@@ -137,6 +212,7 @@ Scope {
   function openModule(module) {
     error = ""
     feedback = ""
+    currentTab = module.tab
     current = module
     cursorIndex = -1
   }
@@ -147,10 +223,20 @@ Scope {
   }
 
   function back() {
+    if (current === null) return
     error = ""
     typing = false
-    current = current && current.parent ? modules.filter(function(module) { return module.id === "extras" })[0] : null
+    current = null
     cursorIndex = -1
+  }
+
+  function resetView() {
+    error = ""
+    feedback = ""
+    current = null
+    currentTab = "omarchy"
+    cursorIndex = -1
+    typing = false
   }
 
   // Run `omarchy-tool <args...>`, then refresh. Actions run one at a time in
@@ -249,7 +335,7 @@ Scope {
 
   function syncOpenedState() {
     if (opened) refresh()
-    else { current = null; back() }
+    else resetView()
   }
   onOpenedChanged: syncOpenedState()
 
@@ -336,7 +422,7 @@ Scope {
     id: panelWindow
     visible: true
     onClosed: root.close()
-    implicitWidth: 520
+    implicitWidth: 560
     implicitHeight: 720
     title: "Omarchy Tool"
     color: "transparent"
@@ -345,6 +431,11 @@ Scope {
       anchors.fill: parent
       color: root.contentBackground
       borderSpec: root.windowBorderSpec
+
+      TapHandler {
+        acceptedButtons: Qt.BackButton
+        onTapped: root.back()
+      }
 
       KeyboardPanel {
         id: panel
@@ -360,18 +451,28 @@ Scope {
           blocked: root.typing
           // Esc steps back to the list first, then closes.
           onCloseRequested: root.current ? root.back() : root.close()
-          onMoveRequested: function(dx, dy) { root.moveCursor(dy !== 0 ? dy : dx) }
-          onActivateRequested: if (root.listModules.length > 0) root.openModule(root.listModules[Math.max(0, root.cursorIndex)])
+          onMoveRequested: function(dx, dy) {
+            if (dx !== 0 && root.current === null) root.cycleTab(dx)
+            // ↑/↓ from a focused tab hand focus back, so Enter opens the marked module.
+            if (dy !== 0 && root.current === null) keyCatcher.forceActiveFocus()
+            if (dy !== 0) root.moveCursor(dy)
+          }
+          onActivateRequested: if (root.current === null && root.listModules.length > 0)
+            root.openModule(root.listModules[Math.max(0, Math.min(root.cursorIndex, root.listModules.length - 1))])
 
           Flickable {
+            id: scroller
             anchors.fill: parent
+            contentWidth: Math.max(width, column.width)
             contentHeight: column.implicitHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
 
+            // Between the minimum and maximum width, centred in the window.
             Column {
               id: column
-              width: parent.width
+              width: Math.max(Style.spacing.contentMinWidth, Math.min(Style.spacing.contentMaxWidth, scroller.width))
+              x: Math.max(0, (scroller.width - width) / 2)
               spacing: Style.spacing.sm
 
             Item {
@@ -407,40 +508,64 @@ Scope {
               backdrop: root.contentBackground
             }
 
-            // List: one button per module, a header where a group starts.
-            Repeater {
-              model: root.listModules
+            PanelTabs {
+              visible: root.current === null
+              model: root.visibleTabs
+              currentId: root.shownTabId()
+              foreground: root.contentForeground
+              backdrop: root.contentBackground
+              onSelected: function(id) { root.selectTab(id) }
+            }
 
-              Column {
-                required property var modelData
-                required property int index
-                readonly property bool on: root.moduleStatus(modelData.id).enabled === true
-                readonly property bool groupStart: !root.current && (index === 0 || root.listModules[index - 1].group !== modelData.group)
-                width: column.width
-                spacing: Style.spacing.md
+            // List: one button per module in the selected tab.
+            Column {
+              visible: root.current === null
+              width: parent.width
+              spacing: Style.spacing.listGap
 
-                PanelSectionHeader {
-                  visible: parent.groupStart
-                  text: String(modelData.group || "").toUpperCase()
-                  foreground: root.contentForeground
-                  backdrop: root.contentBackground
-                  topPadding: parent.index === 0 ? Math.ceil(fontSize * 0.15) : Style.spacing.lg
-                }
+              Repeater {
+                model: root.listModules
 
-                ModuleButton {
+                Column {
+                  required property var modelData
+                  required property int index
+                  readonly property bool on: root.moduleStatus(modelData.id).enabled === true
+                  readonly property string section: root.sectionTitle(modelData.id)
+                  // A heading starts each group; the list keeps one index per module for the cursor.
+                  readonly property bool startsSection: section !== ""
+                    && (index === 0 || root.sectionTitle(root.listModules[index - 1].id) !== section)
                   width: parent.width
-                  title: modelData.title
-                  hint: root.busy && root.activeAction[0] === modelData.id ? root.feedback
-                    : modelData.id === "disk-tiles" ? root.diskTilesMessage() : modelData.hint || ""
-                  checked: parent.on
-                  switchable: modelData.switchable !== false
-                  installable: modelData.installable === true
-                  actionText: root.busy && root.activeAction[0] === modelData.id
-                    ? root.t(root.activeAction[1] === "enable" ? "Instalando…" : "Aplicando…")
-                    : root.t(parent.on ? "Desinstalar" : "Instalar")
-                  hasCursor: root.cursorIndex === parent.index
-                  onClicked: root.openModule(modelData)
-                  onToggled: if (!root.busy) root.run([modelData.id, parent.on ? "disable" : "enable"])
+                  spacing: Style.spacing.listGap
+
+                  PanelSectionHeader {
+                    visible: parent.startsSection
+                    text: parent.section
+                    topPadding: parent.index === 0 ? 0 : Style.spacing.groupGap
+                    foreground: root.contentForeground
+                    backdrop: root.contentBackground
+                  }
+
+                  ModuleButton {
+                    width: parent.width
+                    title: modelData.title
+                    icon: root.moduleIcon(modelData)
+                    iconFont: root.hasIconFont ? root.iconFont : ""
+                    // While busy the feedback replaces the description, but an
+                    // empty feedback keeps the description so the row never shrinks.
+                    hint: (root.busy && root.activeAction[0] === modelData.id ? root.feedback : "")
+                      || (modelData.id === "disk-tiles" ? root.diskTilesMessage() : "")
+                      || modelData.hint || (root.moduleDetails[modelData.id] || {}).description || ""
+                    checked: parent.on
+                    switchable: modelData.switchable !== false
+                    installable: modelData.installable === true
+                    actionText: root.busy && root.activeAction[0] === modelData.id
+                      ? root.t(root.activeAction[1] === "enable" ? "Instalando…" : "Aplicando…")
+                      : root.t(parent.on ? "Desinstalar" : "Instalar")
+                    statusText: modelData.installable === true && parent.on ? "● " + root.t("Instalado") : ""
+                    hasCursor: root.cursorIndex === parent.index
+                    onClicked: root.openModule(modelData)
+                    onToggled: if (!root.busy) root.run([modelData.id, parent.on ? "disable" : "enable"])
+                  }
                 }
               }
             }
@@ -452,7 +577,7 @@ Scope {
               // Column leaves no gap, so the list shrinks back after a page.
               visible: active
               height: active && item ? item.implicitHeight : 0
-              active: root.current !== null && root.current.id !== "extras"
+              active: root.current !== null
               source: active ? Qt.resolvedUrl(root.current.source) : ""
               onLoaded: {
                 var id = root.current.id
@@ -487,12 +612,18 @@ Scope {
     }
   }
 
+  // A module row: icon, title and description, then its state and action.
   // The action runs `<module> enable|disable`; the rest of the row opens its page.
+  // Hover changes the fill; keyboard focus (Tab or the arrow cursor) draws a
+  // 2 px accent border. Being installed shows as a pill, not as a fill.
   component ModuleButton: BorderSurface {
     id: entry
 
     property string title: ""
     property string hint: ""
+    property string icon: ""
+    property string iconFont: ""
+    property string statusText: ""
     property bool checked: false
     property bool switchable: true
     property bool installable: false
@@ -500,10 +631,10 @@ Scope {
     property bool hasCursor: false
     readonly property color fg: root.contentForeground
     readonly property color fillBackdrop: Commons.Color.composite(color, root.contentBackground)
-    readonly property bool hot: hasCursor || mouse.containsMouse
-    readonly property string themeState: mouse.pressed ? "pressed" : activeFocus ? "focus"
-      : hot ? "hover-cursor" : checked ? "selected" : "normal"
-    readonly property var spec: Border.controlSpec(themeState)
+    readonly property color mutedText: Commons.Color.readableBlend(fg, fillBackdrop, 0.65)
+    readonly property bool keyboardFocus: activeFocus || hasCursor
+    readonly property string themeState: mouse.pressed ? "pressed" : mouse.containsMouse ? "hover-cursor" : "normal"
+    readonly property var spec: keyboardFocus ? Border.controlSpec("focus") : Border.controlSpec("normal")
 
     signal clicked()
     signal toggled()
@@ -513,9 +644,9 @@ Scope {
     Keys.onEnterPressed: entry.clicked()
     Keys.onSpacePressed: if (!root.busy) entry.switchable ? entry.toggled() : entry.clicked()
 
-    implicitHeight: Math.max(Style.spacing.popupRowHeight,
+    implicitHeight: Math.max(hint !== "" ? Style.spacing.listRowHeight : Style.spacing.listRowHeightSingle,
       Math.max(installable ? installButton.implicitHeight : toggle.implicitHeight, labels.implicitHeight)
-      + 2 * Style.spacing.controlPaddingY)
+      + 2 * Style.spacing.listRowPaddingY)
     radius: Style.cornerRadius
     color: Style.controlFill(themeState)
     borderSpec: spec
@@ -530,21 +661,42 @@ Scope {
       onClicked: entry.clicked()
     }
 
+    // Nerd Font glyph when the font is installed, otherwise the title's initial.
+    Item {
+      id: iconBox
+      width: Style.spacing.listIconSize
+      height: Style.spacing.listIconSize
+      anchors.left: parent.left
+      anchors.leftMargin: entry.borderLeft + Style.spacing.rowPaddingX
+      anchors.verticalCenter: parent.verticalCenter
+
+      Text {
+        anchors.centerIn: parent
+        textFormat: Text.PlainText
+        text: entry.icon
+        color: entry.mutedText
+        font.family: entry.iconFont !== "" ? entry.iconFont : Qt.application.font.family
+        font.pixelSize: Style.font.heading
+        font.bold: entry.iconFont === ""
+      }
+    }
+
     Column {
       id: labels
-      anchors.left: parent.left
-      anchors.right: entry.installable ? installButton.left : entry.switchable ? toggle.left : chevron.left
-      anchors.leftMargin: entry.borderLeft + Style.spacing.rowPaddingX
+      anchors.left: iconBox.right
+      anchors.right: pill.visible ? pill.left
+        : entry.installable ? installButton.left : entry.switchable ? toggle.left : chevron.left
+      anchors.leftMargin: Style.spacing.controlGap
       anchors.rightMargin: Style.spacing.controlGap
       anchors.verticalCenter: parent.verticalCenter
-      spacing: Style.spacing.xs
+      spacing: Style.spacing.xxs
 
       Text {
         textFormat: Text.PlainText
         text: entry.title
         color: Style.controlText(entry.themeState, entry.fg, entry.fillBackdrop)
         font.pixelSize: Style.font.subtitle
-        font.bold: true
+        font.weight: Font.DemiBold
         elide: Text.ElideRight
         width: parent.width
       }
@@ -553,10 +705,31 @@ Scope {
         textFormat: Text.PlainText
         visible: entry.hint !== ""
         text: entry.hint
-        color: Commons.Color.readableBlend(entry.fg, entry.fillBackdrop, 0.65)
-        font.pixelSize: Style.font.caption
+        color: entry.mutedText
+        font.pixelSize: Style.font.bodySmall
         elide: Text.ElideRight
         width: parent.width
+      }
+    }
+
+    // "● Installed": a neutral pill, so state never looks like focus.
+    Rectangle {
+      id: pill
+      visible: entry.statusText !== ""
+      width: pillText.implicitWidth + 2 * Style.spacing.pillPaddingX
+      height: pillText.implicitHeight + 2 * Style.spacing.pillPaddingY
+      color: Commons.Color.alphaColor(entry.fg, 0.10)
+      anchors.right: entry.installable ? installButton.left : entry.switchable ? toggle.left : chevron.left
+      anchors.rightMargin: Style.spacing.controlGap
+      anchors.verticalCenter: parent.verticalCenter
+
+      Text {
+        id: pillText
+        anchors.centerIn: parent
+        textFormat: Text.PlainText
+        text: entry.statusText
+        color: Commons.Color.readableColor(entry.fg, Commons.Color.composite(pill.color, entry.fillBackdrop))
+        font.pixelSize: Style.font.bodySmall
       }
     }
 
@@ -565,7 +738,7 @@ Scope {
       visible: !entry.switchable
       textFormat: Text.PlainText
       text: "›"
-      color: Commons.Color.readableBlend(entry.fg, entry.fillBackdrop, 0.65)
+      color: entry.mutedText
       font.pixelSize: Style.font.subtitle
       anchors.right: parent.right
       anchors.rightMargin: entry.borderRight + Style.spacing.rowPaddingX

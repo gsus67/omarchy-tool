@@ -3,7 +3,7 @@ import "../Commons"
 import "../Commons" as Commons
 import "../Ui"
 
-// Module: exe-proton. The switch lives in Extras.
+// Module: exe-proton. The switch lives in the System tab.
 Column {
   id: root
 

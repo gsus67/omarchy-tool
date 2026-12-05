@@ -204,11 +204,11 @@ app_stop() {
   kill "$app_pid" 2>/dev/null || :
   wait "$app_pid" 2>/dev/null || :
 }
-# app_call <fn>: what the running app's IPC function returns. The client can
+# app_call <fn> [args...]: what the running app's IPC function returns. The client can
 # print a locale warning first; the answer is the last line.
 app_call() {
   local out
-  out=$(/usr/bin/quickshell ipc -p "$repo" call omarchy-tool "$1" 2>/dev/null) || return 1
+  out=$(/usr/bin/quickshell ipc -p "$repo" call omarchy-tool "$@" 2>/dev/null) || return 1
   printf '%s\n' "${out##*$'\n'}"
 }
 # app_ipc <runner> <fn>: start the app, call <fn>, stop it.
@@ -224,8 +224,8 @@ elif ! grep -q 'PermissionError:' "$work/socket-probe.log" || [[ ${OMARCHY_TOOL_
 fi
 if "$qs_ipc_available"; then
 app_list_all=$(app_ipc env list)
-check "app on Omarchy uses the existing Windows modules" \
-  '[[ $app_list_all == "windows-disks,usb-windows,web-devices,extras,plugins" ]]'
+check "app lists available modules in tab order" \
+  '[[ $app_list_all == "disk-tiles,exe-icons,exe-proton,proton-saves,cleanup,network-ip,plugins,web-devices,windows-disks,usb-windows" ]]'
 
 # What the launcher relies on, checked on the installed Quickshell: `ipc call`
 # fails without an instance and works with one, and -n leaves a running
@@ -233,6 +233,11 @@ check "app on Omarchy uses the existing Windows modules" \
 check "quickshell: ipc call fails when no instance runs" \
   '! /usr/bin/quickshell ipc -p "$repo" call omarchy-tool open >/dev/null 2>&1'
 app_start env
+check "app opens on the System tab" '[[ $(app_call tab) == omarchy ]]'
+check "app page IPC selects the tab of the requested module" \
+  'app_call page windows-disks >/dev/null && [[ $(app_call tab) == windows ]]'
+check "app reopens on the System tab" \
+  'app_call close >/dev/null && app_stop && app_start env && app_call open >/dev/null && [[ $(app_call tab) == omarchy ]]'
 check "quickshell: ipc call reaches the running instance" \
   '/usr/bin/quickshell ipc -p "$repo" call omarchy-tool open >/dev/null 2>&1'
 "${app_env[@]}" timeout 3 /usr/bin/quickshell -n -p "$repo" >/dev/null 2>&1

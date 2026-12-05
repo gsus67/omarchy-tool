@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.49
+
+- Two tabs, System and Windows VM, replace the grouped list and Extras.
+- The panel uses compact module cards and supports the mouse Back button.
+- Tabs look like a switch; the System tab groups its modules under headings.
+- Each row shows an icon, a short description and an "Installed" pill; keyboard focus draws an accent border.
+- The IPC `list` command now returns every module from every tab, System first and Windows last, with no extras.
+
 ## 0.0.48
 
 - Keep Omarchy Tool rows, controls, and messages legible in light and dark themes.

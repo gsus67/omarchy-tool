@@ -5,7 +5,7 @@ import "../Commons" as Commons
 import "../Ui"
 
 // Copies of what Windows programs keep in the Proton prefix: an entry of its own
-// in Extras, because it works whether or not double-clicking .exe files is on. Its
+// in the System tab, because it works whether or not double-clicking .exe files is on. Its
 // switch there is the automatic copy (bin/modules/proton-saves.sh). The page's
 // backend is the exe-proton module's saves-* actions. tool.run
 // discards output, so the page reads listings with its own Process; changes go
@@ -236,7 +236,7 @@ Column {
     Text {
       visible: root.listing.folderChosen === false
       textFormat: Text.PlainText
-      text: root.t("Pulsa Aplicar para elegir esta carpeta. Hace falta para activar la copia automática en Extras.")
+      text: root.t("Pulsa Aplicar para elegir esta carpeta. Hace falta para activar la copia automática en la pestaña Sistema.")
       color: root.muted
       font.pixelSize: Style.font.bodySmall
       wrapMode: Text.Wrap

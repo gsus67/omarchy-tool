@@ -41,9 +41,13 @@ env -u LC_ALL LC_MESSAGES=es bash -c 'source "$1/bin/i18n.sh"; source "$1/bin/sh
 echo 'ok - new Windows share diagnostics are translated'
 [[ $(jq -r '.modules["windows-vm"].summary' <<<"$english") == 'Not installed' ]]
 [[ $(jq -r '.modules["windows-vm"].summary' <<<"$spanish") == 'Sin instalar' ]]
-jq -e '.en | .["Máquina virtual de Windows"] == "Windows VM" and .Instalar == "Install" and
+jq -e '.en | .["Máquina virtual de Windows"] == "Windows VM" and .["VM de Windows"] == "Windows VM" and .Instalar == "Install" and
   .Desinstalar == "Uninstall" and .["Añadir"] == "Add" and .Quitar == "Remove"' "$repo/i18n/messages.json" >/dev/null
 echo 'ok - Windows VM and button labels are localized'
+jq -e '.en | .Sistema == "System" and
+  (.["Pulsa Aplicar para elegir esta carpeta. Hace falta para activar la copia automática en la pestaña Sistema."] | contains("in the System tab")) and
+  (keys | map(select(test("pestaña Omarchy"))) == [])' "$repo/i18n/messages.json" >/dev/null
+echo 'ok - the main tab is called System'
 jq -e '.en | .["Windows se está iniciando o Escritorio remoto aún no está activado."] == "Windows is starting or Remote Desktop is still disabled." and
   .["Escribe el usuario de Windows."] == "Enter the Windows username." and
   .["Sin llavero disponible, escribe la contraseña para cada conexión."] == "With no keyring available, enter the password each time you connect." and
