@@ -6,9 +6,9 @@ Scope {
   id: root
 
   readonly property string pluginDir: decodeURIComponent(String(Qt.resolvedUrl("..")).replace(/^file:\/\//, "")).replace(/\/+$/, "")
-  readonly property string toolPath: pluginDir + "/bin/omarchy-tool"
+  readonly property string toolPath: pluginDir + "/bin/gfa-tool"
   readonly property string dataHome: Quickshell.env("XDG_DATA_HOME") || Quickshell.env("HOME") + "/.local/share"
-  readonly property string stateDir: Quickshell.env("OMARCHY_TOOL_STATE_DIR") || dataHome + "/omarchy-tool"
+  readonly property string stateDir: Quickshell.env("OMARCHY_TOOL_STATE_DIR") || dataHome + "/gfa-tool"
   readonly property string uninstallerPath: stateDir + "/uninstall.sh"
 
   Process {
@@ -46,6 +46,6 @@ Scope {
   Component.onCompleted: installer.running = true
   Component.onDestruction: Quickshell.execDetached([
     "bash", "-c", 'sleep 3; [ -f "$1" ] && exec bash "$1" "$2"',
-    "omarchy-tool-cleanup", root.uninstallerPath, root.pluginDir
+    "gfa-tool-cleanup", root.uninstallerPath, root.pluginDir
   ])
 }

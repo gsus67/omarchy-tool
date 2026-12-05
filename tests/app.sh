@@ -37,7 +37,7 @@ cp -- "$shell_target" "$work/shell-before.json"
 "$tool" install
 check "app install creates its launcher entry" '[[ -f $app_entry && $(stat -c %a "$app_entry") == 644 ]]'
 check "app desktop entry launches the repository app without a terminal" \
-  'grep -qxF "Exec=\"$repo/bin/omarchy-tool-app\"" "$app_entry" && grep -qxF "Type=Application" "$app_entry" && grep -qxF "Terminal=false" "$app_entry"'
+  'grep -qxF "Exec=\"$repo/bin/gfa-tool-app\"" "$app_entry" && grep -qxF "Type=Application" "$app_entry" && grep -qxF "Terminal=false" "$app_entry"'
 check "a checkout install leaves Omarchy's shell configuration alone" \
   'cmp -s -- "$shell_target" "$work/shell-before.json"'
 
@@ -46,7 +46,7 @@ plugin_xdg="$work/plugin-xdg"
 plugin_dir="$plugin_xdg/omarchy/plugins/io.github.gsus67.omarchy-tool"
 mkdir -p -- "$plugin_dir"
 (cd -- "$repo" && git ls-files -z --cached --others --exclude-standard | xargs -0 cp --parents -a -t "$plugin_dir" --)
-plugin_tool="$plugin_dir/bin/omarchy-tool"
+plugin_tool="$plugin_dir/bin/gfa-tool"
 plugin_run() { XDG_CONFIG_HOME="$plugin_xdg" "$plugin_tool" "$@"; }
 plugin_run install
 check "plugin install migrates the old widget to a service entry" \
@@ -135,9 +135,11 @@ check "uninstall finishes with an empty shell configuration without replacing it
     export OMARCHY_TOOL_CONFIG_DIR="$work/empty-config" OMARCHY_TOOL_APPLICATIONS_DIR="$work/empty-applications"
     export OMARCHY_TOOL_MENU_FILE="$work/empty-menu" OMARCHY_TOOL_HYPR_DIR="$work/empty-hypr"
     mkdir -p -- "$OMARCHY_TOOL_STATE_DIR" "$OMARCHY_TOOL_CONFIG_DIR" "$OMARCHY_TOOL_APPLICATIONS_DIR" &&
-    cp -- "$app_entry" "$OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool.desktop" &&
+    cp -- "$app_entry" "$OMARCHY_TOOL_APPLICATIONS_DIR/gfa-tool.desktop" &&
+    sed "s|/bin/gfa-tool-app|/bin/omarchy-tool-app|" -- "$app_entry" >"$OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool.desktop" &&
     bash "$repo/bin/uninstall.sh" "$work/missing-plugin" &&
     [[ ! -e $OMARCHY_TOOL_STATE_DIR && ! -e $OMARCHY_TOOL_CONFIG_DIR &&
+       ! -e $OMARCHY_TOOL_APPLICATIONS_DIR/gfa-tool.desktop &&
        ! -e $OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool.desktop &&
        $(readlink -- "$shell_empty_link") == shell-empty-target.json &&
        $(stat -c "%i:%a:%s" -- "$shell_empty_target") == "$shell_empty_inode:640:0" ]] &&
@@ -153,32 +155,40 @@ check "plugin install succeeds after the shell configuration is restored" \
 
 qs_args="$work/quickshell-args"
 rm -f -- "$qs_args"
-OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/omarchy-tool-app"
+OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/gfa-tool-app"
 check "app launcher starts its private configuration when none runs" \
-  '[[ $(head -n 1 "$qs_args") == "ipc -p $repo call omarchy-tool open" && $(tail -n 1 "$qs_args") == "-n -p $repo" ]]'
+  '[[ $(head -n 1 "$qs_args") == "ipc -p $repo call gfa-tool open" && $(tail -n 1 "$qs_args") == "-n -p $repo" ]]'
 echo 0 >"$work/qs-ipc-status"
 rm -f -- "$qs_args"
-OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/omarchy-tool-app" open
+OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/gfa-tool-app" open
 check "app launcher only opens an instance that already runs" \
-  '[[ $(<"$qs_args") == "ipc -p $repo call omarchy-tool open" ]]'
+  '[[ $(<"$qs_args") == "ipc -p $repo call gfa-tool open" ]]'
 rm -f -- "$qs_args"
-OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/omarchy-tool-app" toggle
+OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/gfa-tool-app" toggle
 check "app launcher forwards toggle to an instance that already runs" \
-  '[[ $(<"$qs_args") == "ipc -p $repo call omarchy-tool toggle" ]]'
+  '[[ $(<"$qs_args") == "ipc -p $repo call gfa-tool toggle" ]]'
 echo 1 >"$work/qs-ipc-status"
 rm -f -- "$qs_args"
-OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/omarchy-tool-app" toggle
+OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/gfa-tool-app" toggle
 check "app launcher toggle starts the app when none runs" \
   '[[ $(tail -n 1 "$qs_args") == "-n -p $repo" ]]'
 check "app launcher refuses an unknown command" \
-  'OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/omarchy-tool-app" bogus 2>/dev/null; [[ $? == 2 ]]'
+  'OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/gfa-tool-app" bogus 2>/dev/null; [[ $? == 2 ]]'
+echo 0 >"$work/qs-ipc-status"
+rm -f -- "$qs_args"
+OMARCHY_TOOL_QUICKSHELL="$fake_quickshell" "$repo/bin/omarchy-tool-app" open
+check "the old omarchy-tool-app name still opens the app (alias until v0.1.0)" \
+  '[[ $(<"$qs_args") == "ipc -p $repo call gfa-tool open" ]]'
+echo 1 >"$work/qs-ipc-status"
+check "the window title and IPC target are GFA Tool" \
+  'grep -qF "property string ipcTarget: \"gfa-tool\"" "$repo/ToolPanel.qml" && grep -qF "title: \"GFA Tool\"" "$repo/ToolPanel.qml" && grep -qF "{ id: \"omarchy\", title:" "$repo/ToolPanel.qml"'
 
 app_log="$work/quickshell-load.log"
 qs_ipc_available=false
 if [[ -x /usr/bin/quickshell ]]; then
 QT_QPA_PLATFORM=minimal QT_QPA_PLATFORMTHEME="" QT_STYLE_OVERRIDE=Fusion \
   OMARCHY_TOOL_QUICKSHELL=/usr/bin/quickshell \
-  timeout 3 "$repo/bin/omarchy-tool-app" >"$app_log" 2>&1 || :
+  timeout 3 "$repo/bin/gfa-tool-app" >"$app_log" 2>&1 || :
 check "app launcher loads its Quickshell configuration" \
   'grep -q "Configuration Loaded" "$app_log" && ! grep -Eq "Failed to load configuration|caused by @" "$app_log"'
 
@@ -190,10 +200,10 @@ app_env=(env QT_QPA_PLATFORM=minimal QT_QPA_PLATFORMTHEME="" QT_STYLE_OVERRIDE=F
 # app_start <runner>: start it and wait up to 3 s for its first status.
 app_start() {
   local out _
-  "$1" "${app_env[@]}" "$repo/bin/omarchy-tool-app" >>"$work/app-ipc.log" 2>&1 &
+  "$1" "${app_env[@]}" "$repo/bin/gfa-tool-app" >>"$work/app-ipc.log" 2>&1 &
   app_pid=$!
   for _ in {1..30}; do
-    out=$(/usr/bin/quickshell ipc -p "$repo" call omarchy-tool operation 2>/dev/null) || out=''
+    out=$(/usr/bin/quickshell ipc -p "$repo" call gfa-tool operation 2>/dev/null) || out=''
     [[ $out == *'"busy":false'* && $out == *'"diskTiles":{"'* ]] && return 0
     sleep 0.1
   done
@@ -208,7 +218,7 @@ app_stop() {
 # print a locale warning first; the answer is the last line.
 app_call() {
   local out
-  out=$(/usr/bin/quickshell ipc -p "$repo" call omarchy-tool "$@" 2>/dev/null) || return 1
+  out=$(/usr/bin/quickshell ipc -p "$repo" call gfa-tool "$@" 2>/dev/null) || return 1
   printf '%s\n' "${out##*$'\n'}"
 }
 # app_ipc <runner> <fn>: start the app, call <fn>, stop it.
@@ -231,7 +241,7 @@ check "app lists available modules in tab order" \
 # fails without an instance and works with one, and -n leaves a running
 # instance alone instead of starting a second one.
 check "quickshell: ipc call fails when no instance runs" \
-  '! /usr/bin/quickshell ipc -p "$repo" call omarchy-tool open >/dev/null 2>&1'
+  '! /usr/bin/quickshell ipc -p "$repo" call gfa-tool open >/dev/null 2>&1'
 app_start env
 check "app opens on the System tab" '[[ $(app_call tab) == omarchy ]]'
 check "app page IPC selects the tab of the requested module" \
@@ -239,16 +249,16 @@ check "app page IPC selects the tab of the requested module" \
 check "app reopens on the System tab" \
   'app_call close >/dev/null && app_stop && app_start env && app_call open >/dev/null && [[ $(app_call tab) == omarchy ]]'
 check "quickshell: ipc call reaches the running instance" \
-  '/usr/bin/quickshell ipc -p "$repo" call omarchy-tool open >/dev/null 2>&1'
+  '/usr/bin/quickshell ipc -p "$repo" call gfa-tool open >/dev/null 2>&1'
 "${app_env[@]}" timeout 3 /usr/bin/quickshell -n -p "$repo" >/dev/null 2>&1
 qs_dup=$?
 check "quickshell: -n exits at once when the instance runs" \
   '((qs_dup != 124)) && app_call list >/dev/null'
-"${app_env[@]}" timeout 3 "$repo/bin/omarchy-tool-app" >/dev/null 2>&1
+"${app_env[@]}" timeout 3 "$repo/bin/gfa-tool-app" >/dev/null 2>&1
 qs_open=$?
 check "app launcher on a running app opens it without a second instance" \
   '((qs_open == 0)) && app_call list >/dev/null'
-"${app_env[@]}" timeout 3 "$repo/bin/omarchy-tool-app" toggle >/dev/null 2>&1
+"${app_env[@]}" timeout 3 "$repo/bin/gfa-tool-app" toggle >/dev/null 2>&1
 check "app launcher toggle closes the running app" \
   'for _ in {1..30}; do kill -0 "$app_pid" 2>/dev/null || break; sleep 0.1; done; ! kill -0 "$app_pid" 2>/dev/null'
 app_stop

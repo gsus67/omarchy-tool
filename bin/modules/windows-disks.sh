@@ -5,7 +5,7 @@
 # Omarchy shares ~/Windows: as Samba folders on \\host.lan (Data2 and Data3),
 # which Windows can give a drive letter. dockurr/windows serves /shared2 and
 # /shared3 when they are mounted, so this module adds those two bind lines to
-# Omarchy's root-owned compose (compose_sync in bin/omarchy-tool, through
+# Omarchy's root-owned compose (compose_sync in bin/gfa-tool, through
 # bin/compose-edit.sh under pkexec). Changes reach Windows the next time the
 # VM starts.
 #
@@ -263,7 +263,7 @@ windows_disks_disable() {
 # add <path> [name]
 windows_disks_add() {
   local path=${1:-} name=${2:-} count reason
-  [[ -n $path ]] || fail "usage: omarchy-tool windows-disks add <path> [name]"
+  [[ -n $path ]] || fail "usage: gfa-tool windows-disks add <path> [name]"
   share_path_chars "$path" || fail "$(share_path_message chars "$path")"
   path=$(windows_disks_normalize "$path")
   reason=$(windows_disks_share_reason "$path")
@@ -292,7 +292,7 @@ windows_disks_add() {
 # the following free one.
 windows_disks_letter() {
   local path=${1:-} letter=${2:-} current i
-  [[ -n $path && -n $letter ]] || fail "usage: omarchy-tool windows-disks letter <path> <D-Y|next>"
+  [[ -n $path && -n $letter ]] || fail "usage: gfa-tool windows-disks letter <path> <D-Y|next>"
   path=$(windows_disks_normalize "$path")
   current=$(config_get -r '.modules["windows-disks"].disks // [] | .[] | select(.path == $path) | .letter // "X"' --arg path "$path")
   [[ -n $current ]] || fail "$(tool_text 'ese disco no está marcado: %1' "$path")"
@@ -318,7 +318,7 @@ windows_disks_letter() {
 # remove <path>
 windows_disks_remove() {
   local path=${1:-} normalized
-  [[ -n $path ]] || fail "usage: omarchy-tool windows-disks remove <path>"
+  [[ -n $path ]] || fail "usage: gfa-tool windows-disks remove <path>"
   normalized=$path
   while [[ $normalized == */ ]]; do normalized=${normalized%/}; done
   # shellcheck disable=SC2016 # $path and $normalized are jq arguments.

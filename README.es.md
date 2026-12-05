@@ -1,4 +1,4 @@
-# Omarchy Tool
+# GFA Tool
 
 [English](README.md) · **Español**
 
@@ -13,6 +13,12 @@ abrirlo. Las sincronizaciones automáticas al arrancar no generan avisos.
 
 El panel, sus módulos, estados y avisos siguen automáticamente el idioma del sistema (`LC_ALL`, `LC_MESSAGES`, `LANG`). Incluye inglés y español; otros idiomas usan inglés como respaldo. Los nombres de discos y periféricos se conservan. Los mensajes de los auxiliares dentro de Windows siguen el idioma de interfaz de Windows; sus nombres de archivo y rutas se mantienen para conservar los accesos existentes.
 
+GFA Tool se llamaba Omarchy Tool hasta la v0.0.50. Los comandos `omarchy-tool`
+y `omarchy-tool-app` siguen funcionando como alias hasta la v0.1.0, y el primer
+arranque mueve `~/.config/omarchy-tool` y `~/.local/share/omarchy-tool` a
+`gfa-tool` y deja un enlace con el nombre antiguo. Las rutas del sistema, el id
+del plugin y el nombre del paquete conservan el nombre antiguo.
+
 ## Requisitos
 
 - Omarchy con el sistema de plugins de Quickshell (`omarchy plugin`), o Arch
@@ -20,7 +26,7 @@ El panel, sus módulos, estados y avisos siguen automáticamente el idioma del s
   se ocultan **Plugins** y las entradas del menú de Omarchy.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) y `udev`, incluidos en
   Omarchy. El paquete de Arch incluye estas dependencias y `hyprpolkitagent`.
-  Si polkit indica que falta un agente en la sesión gráfica, Omarchy Tool
+  Si polkit indica que falta un agente en la sesión gráfica, GFA Tool
   arranca su servicio de usuario y reintenta una vez. **Iconos de .exe**
   instala `icoutils` si falta y usa `python3` del sistema.
 - **Abrir .exe con Proton** necesita el repositorio `multilib` habilitado. Instala
@@ -34,7 +40,7 @@ El panel, sus módulos, estados y avisos siguen automáticamente el idioma del s
   protegido. El plugin envía sus archivos al instalador en el primer uso y al
   cambiar la versión del manifiesto. Si cambia el contenido sin cambiar la
   versión, la acción se detiene antes de pedir contraseña. Puedes autorizar
-  los archivos nuevos con `omarchy-tool system-helpers reinstall`.
+  los archivos nuevos con `gfa-tool system-helpers reinstall`.
 
 ## Instalar, actualizar y desinstalar
 
@@ -50,15 +56,15 @@ El plugin se actualiza solo: comprueba GitHub al arrancar y cada 6 horas, y si
 hay versión nueva se actualiza con `omarchy plugin update` y te avisa con una
 notificación.
 
-Tu configuración se guarda en `~/.config/omarchy-tool/config.json`, fuera del
+Tu configuración se guarda en `~/.config/gfa-tool/config.json`, fuera del
 plugin, así que las actualizaciones no la borran.
 
-El plugin añade una entrada de aplicación **Omarchy Tool** que abre su ventana
+El plugin añade una entrada de aplicación **GFA Tool** que abre su ventana
 independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.49**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.50**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
@@ -73,17 +79,18 @@ paquete de ese checkout en `omarchy-tool-source.tar` y pasa `-si` a `makepkg`.
 Elimina el tar temporal al terminar, incluso si falla la compilación. CI usa
 el mismo script.
 
-El paquete deja la herramienta en `/usr/share/omarchy-tool`, añade los dos
-comandos a tu `PATH` e instala una entrada de aplicación **Omarchy Tool**.
+El paquete deja la herramienta en `/usr/share/omarchy-tool`, añade los comandos
+`gfa-tool` y `gfa-tool-app` (y sus nombres antiguos) a tu `PATH` e instala una
+entrada de aplicación **GFA Tool**.
 Ábrela desde el lanzador de aplicaciones. Al abrirla en una sesión UWSM activa
 se inicia el servicio de usuario, incluso si instalaste el paquete después
 de iniciar sesión. El servicio aplica los ajustes y vigila los eventos USB
 de Windows con la ventana cerrada. También arranca automáticamente en sesiones de
 Hyprland que activan `graphical-session.target` y exportan
 `HYPRLAND_INSTANCE_SIGNATURE` al gestor de usuario, como hace UWSM. Para
-arrancarlo manualmente, ejecuta `systemctl --user start omarchy-tool-session.service`.
+arrancarlo manualmente, ejecuta `systemctl --user start gfa-tool-session.service`.
 Si arrancas Hyprland directamente sin ese objetivo, añade
-`exec-once = omarchy-tool session` a `hyprland.conf` (o su equivalente en Lua).
+`exec-once = gfa-tool session` a `hyprland.conf` (o su equivalente en Lua).
 
 El paquete incluye Chromium para la consola de Windows y los periféricos del
 navegador, Nautilus y sus enlaces para Python para la vista de discos y las
@@ -97,8 +104,8 @@ mismo modo. [Historial de cambios](CHANGELOG.md)
 Desinstalar lleva dos pasos, porque pacman no puede limpiar tu carpeta personal:
 
 ```bash
-systemctl --user stop omarchy-tool-session.service
-omarchy-tool uninstall        # como cada usuario que usó el paquete
+systemctl --user stop gfa-tool-session.service
+gfa-tool uninstall            # como cada usuario que usó el paquete
 sudo pacman -R omarchy-tool
 ```
 
@@ -108,30 +115,32 @@ siga usando el plugin de Omarchy o el paquete. Si ya quitaste el último paquete
 ejecuta la copia del desinstalador desde la sesión del usuario correspondiente:
 
 ```bash
-bash "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-tool/uninstall.sh"
+bash "${XDG_DATA_HOME:-$HOME/.local/share}/gfa-tool/uninstall.sh"
 ```
 
 El desinstalador pide una sola contraseña para los cambios del sistema. Si
 retiras una versión anterior antes de instalar los ayudantes protegidos,
 pueden quedar cambios del sistema y carpetas compartidas con Windows. Reinstala
-Omarchy Tool, ejecuta `omarchy-tool system-helpers reinstall` y vuelve a
+GFA Tool, ejecuta `gfa-tool system-helpers reinstall` y vuelve a
 ejecutar el desinstalador.
 
 ## Abrir la app
 
-Abre **Omarchy Tool** desde el lanzador de aplicaciones o ejecuta
-`omarchy-tool-app`. Solo abre una ventana: si la abres otra vez sale la misma, y
-`omarchy-tool-app toggle` la cierra si está abierta. Para un atajo de teclado en
+Abre **GFA Tool** desde el lanzador de aplicaciones o ejecuta
+`gfa-tool-app`. Solo abre una ventana: si la abres otra vez sale la misma, y
+`gfa-tool-app toggle` la cierra si está abierta. En Omarchy la ventana flota a
+560x720. Para un atajo de teclado en
 Hyprland puro, añade a `hyprland.conf`:
 
 ```ini
-bind = SUPER ALT, T, exec, omarchy-tool-app toggle
+bind = SUPER ALT, T, exec, gfa-tool-app toggle
 ```
 
 Con la configuración de Hyprland en Lua, asigna el mismo comando con la sintaxis
 equivalente de la [wiki de Hyprland](https://wiki.hypr.land/). Fuera de Omarchy,
 la herramienta nunca edita tu configuración de Hyprland. Actualiza los atajos
-y scripts antiguos de `omarchy-shell omarchy-tool toggle` a `omarchy-tool-app toggle`.
+y scripts antiguos de `omarchy-shell omarchy-tool toggle` u `omarchy-tool-app toggle`
+a `gfa-tool-app toggle`.
 
 ## Sin suciedad
 
@@ -144,20 +153,20 @@ y scripts antiguos de `omarchy-shell omarchy-tool toggle` a `omarchy-tool-app to
   última instalación, la limpieza también borra sus ajustes y quita los discos
   de la configuración de Windows (pide tu contraseña). El servicio del plugin
   lanza la copia guardada de `bin/uninstall.sh` al descargarse.
-- `omarchy-tool uninstall` hace esa misma limpieza a mano (ver
+- `gfa-tool uninstall` hace esa misma limpieza a mano (ver
   [Línea de comandos](#línea-de-comandos)).
 
 Archivos que el plugin puede escribir fuera de su carpeta, retirados al limpiar
 salvo el prefijo Wine, tus copias de Proton, los registros y los runtimes/cachés
 gestionados por umu:
 
-- `~/.config/omarchy-tool/` (configuración) y `~/.local/share/omarchy-tool/`
-  (estado y copia del desinstalador)
-- `~/.local/share/applications/omarchy-tool.desktop`, más las entradas de IP y
+- `~/.config/gfa-tool/` (configuración) y `~/.local/share/gfa-tool/`
+  (estado y copia del desinstalador), más los enlaces `omarchy-tool` a ellas
+- `~/.local/share/applications/gfa-tool.desktop`, más las entradas de IP y
   DNS por adaptador en `~/.config/omarchy/extensions/omarchy-menu.jsonc`
   mientras **Red por adaptador** está activado
-- `~/.config/hypr/omarchy-tool.lua` y una línea protegida en `hyprland.lua`
-  (el atajo **SUPER + ALT + U**)
+- `~/.config/hypr/gfa-tool.lua` y una línea protegida en `hyprland.lua`
+  (en Omarchy, la regla de ventana flotante y el atajo **SUPER + ALT + U**)
 - Las líneas `/shared2`, `/shared3` y `/dev/bus/usb` en
   `/var/lib/omarchy/windows/docker-compose.yml`
 - `/etc/udev/rules.d/70-omarchy-tool-webhid.rules`
@@ -205,18 +214,18 @@ y contraseña dentro de la VM. Si el instalador no
 detecta el disco o la red, busca `$WinPEDriver$\vioscsi` o `$WinPEDriver$\NetKVM`
 en la unidad de instalación auxiliar y carga el controlador correspondiente.
 Activa **Escritorio remoto** con autenticación a nivel de red (NLA) en Windows.
-Conéctate desde el panel o ejecuta `omarchy-tool windows-vm rdp USUARIO` en un
+Conéctate desde el panel o ejecuta `gfa-tool windows-vm rdp USUARIO` en un
 terminal. La herramienta guarda la contraseña de RDP en el llavero cuando una
 sesión activa termina correctamente, incluso sin un evento de cierre de ventana.
 Si aparece un diálogo para crear o desbloquear el llavero, sigue sus indicaciones.
 La herramienta avisa si no puede guardar la contraseña.
 Si no hay llavero, escríbela en cada conexión. La instalación y RDP evitan
 guardar la contraseña de Windows en Compose, los argumentos de comandos o los
-archivos de estado de Omarchy Tool.
+archivos de estado de GFA Tool.
 
 Elige **Windows** en el menú de aplicaciones o **Abrir Windows** en el panel.
 Durante la instalación inicial se abre la consola del navegador y la VM sigue
-encendida. Al terminar, pulsa una vez **Conectar por RDP** en Omarchy Tool para
+encendida. Al terminar, pulsa una vez **Conectar por RDP** en GFA Tool para
 guardar las credenciales de esta instalación. Dockur registra el arranque
 completado al apagar el contenedor. Hasta entonces, el lanzador usa las
 credenciales guardadas si Escritorio remoto responde a una negociación breve.
@@ -227,9 +236,9 @@ Windows, el lanzador deja la VM encendida. Si falla la conexión, el cliente se
 cierra por un fallo o cancelas, el lanzador omite el apagado automático y ofrece
 la consola del navegador.
 Para dejar la VM encendida al cerrar Escritorio remoto, ejecuta
-`omarchy-tool windows-vm launch --keep-alive`. Usa `omarchy-tool windows-vm
+`gfa-tool windows-vm launch --keep-alive`. Usa `gfa-tool windows-vm
 launch --no-rdp` para iniciar solo la VM. En instalaciones existentes,
-`omarchy-tool apply` actualiza la entrada del menú.
+`gfa-tool apply` actualiza la entrada del menú.
 
 La consola en `127.0.0.1:8006` usa una regla de nftables que solo permite el
 UID de Linux del propietario de la VM y el de root. La regla cubre también el
@@ -237,7 +246,7 @@ acceso directo a noVNC y a VNC en el puente Docker de la VM, por IPv4 e IPv6.
 Una unidad de systemd carga la regla al arrancar el equipo. El reinicio
 automático de Docker está desactivado y el contenedor se niega a iniciar
 Windows si la regla aún no se ha cargado en el arranque actual. Al abrir una
-VM anterior desde Omarchy Tool, se recrean su contenedor y su puente con esta
+VM anterior desde GFA Tool, se recrean su contenedor y su puente con esta
 protección y se conservan el disco y los archivos compartidos. La regla reserva
 el puerto TCP local 8006 mientras la VM esté instalada. Otras cuentas locales
 pueden acceder a RDP en el puerto 3389 TCP y UDP, donde se exigen credenciales
@@ -259,13 +268,13 @@ Usa el panel para devolver periféricos USB a Linux.
 
 **Desinstalar** en la página de la VM la apaga y permite conservar el disco o
 confirmar su borrado. En ambos casos se conservan los archivos compartidos.
-En un terminal usa `omarchy-tool windows-vm remove --keep-data` o elige
-explícitamente `--delete-data`. Al desinstalar Omarchy Tool también se retira
+En un terminal usa `gfa-tool windows-vm remove --keep-data` o elige
+explícitamente `--delete-data`. Al desinstalar GFA Tool también se retira
 la VM y se conserva el disco por defecto fuera del terminal. Usa
-`omarchy-tool uninstall --delete-vm-data` para borrarlo explícitamente.
+`gfa-tool uninstall --delete-vm-data` para borrarlo explícitamente.
 Los paquetes se mantienen por defecto. Una vez retirada la VM, el comando
-`omarchy-tool windows-vm packages-remove --owned` quita solo los paquetes de
-la VM que instaló Omarchy Tool.
+`gfa-tool windows-vm packages-remove --owned` quita solo los paquetes de
+la VM que instaló GFA Tool.
 
 ### Discos en Windows
 
@@ -280,12 +289,12 @@ para el grupo ni para otros usuarios. Se admiten espacios y caracteres
 imprimibles UTF-8. Se rechazan comillas dobles, barras invertidas, dos puntos,
 comas, almohadillas, signos de dólar y caracteres de control.
 
-Si Omarchy Tool gestiona la VM en Arch sin Omarchy, cada carpeta compartida
+Si GFA Tool gestiona la VM en Arch sin Omarchy, cada carpeta compartida
 extra debe contener al menos un archivo o directorio antes de arrancar Windows.
 Si un disco está vacío, añade un archivo desde Linux o desmárcalo en
 **Discos en Windows**.
 
-Si la VM conserva carpetas inseguras de una versión anterior, Omarchy Tool
+Si la VM conserva carpetas inseguras de una versión anterior, GFA Tool
 avisa al iniciar sesión y pide tu contraseña para retirarlas. Las entradas
 guardadas siguen visibles en el panel para que puedas quitarlas o elegir una
 ruta compatible.
@@ -338,7 +347,7 @@ Máximo 4 dispositivos.
   QEMU de la VM (`bin/usb-live.sh`, con `pkexec`).
 - **Sin ratón:** **SUPER + ALT + U** devuelve todo a Linux y apaga esos
   interruptores, aunque la ventana de Windows tenga el teclado (atajo con
-  `dont_inhibit`, en `~/.config/hypr/omarchy-tool.lua`, que `hyprland.lua` carga
+  `dont_inhibit`, en `~/.config/hypr/gfa-tool.lua`, que `hyprland.lua` carga
   con una línea protegida). Dentro de Windows, **Shared › Omarchy Tool ›
   Periféricos › Devolver periféricos a Linux** hace lo mismo. Al pasar algo a
   Windows, una notificación te recuerda las dos formas.
@@ -415,8 +424,8 @@ petición de `pkexec` solo si falta. Si `multilib` está deshabilitado, muestra
 un error sin modificar `pacman.conf`. Un paquete previo nunca se elimina.
 
 El `bin/run-exe.sh` versionado se instala como ejecutable del usuario en
-`~/.local/share/omarchy-tool/exe-proton/run-exe`. Tras actualizar, reaplica el
-módulo activado con `omarchy-tool exe-proton apply` para renovar el runner.
+`~/.local/share/gfa-tool/exe-proton/run-exe`. Tras actualizar, reaplica el
+módulo activado con `gfa-tool exe-proton apply` para renovar el runner.
 El manejador oculto `omarchy-tool-run-exe.desktop` pasa a ser predeterminado
 para los cinco tipos MIME de ejecutables/instaladores Windows. Se guarda una
 sola vez el valor anterior de cada uno; al desactivar/desinstalar se restaura,
@@ -559,7 +568,7 @@ fija, los DNS **DHCP** se rechazan porque el router no daría ninguno.
 
 La página del módulo muestra cada adaptador con su IP y sus DNS y, con IP fija,
 un botón **Volver a DHCP**. Desactivar el módulo o desinstalar quita las
-entradas del menú y la copia del script en `~/.local/share/omarchy-tool/`; la
+entradas del menú y la copia del script en `~/.local/share/gfa-tool/`; la
 red se queda con lo último que se eligió.
 
 ### Plugins
@@ -567,7 +576,7 @@ red se queda con lo último que se eligió.
 Activa y desactiva desde el panel tus plugins de Omarchy instalados, con un
 interruptor para cada uno. La lista sale de `omarchy plugin list`, así que los
 plugins que añadas después aparecen solos; los plugins integrados de Omarchy y
-el propio Omarchy Tool no salen. Usa el propio `omarchy plugin enable|disable`
+el propio GFA Tool no salen. Usa el propio `omarchy plugin enable|disable`
 de Omarchy: no pide contraseña y no escribe nada fuera de la configuración del
 plugin. Al desactivar un icono de la barra se recuerda su sitio (sección y
 posición) y vuelve ahí al activarlo. No cambia nada por sí mismo, así que en la
@@ -577,43 +586,43 @@ sin interruptor: Omarchy no permite apagar una barra, solo cambiarla con
 
 ## Línea de comandos
 
-El panel solo llama a `bin/omarchy-tool`, que también se puede usar a mano. El
+El panel solo llama a `bin/gfa-tool`, que también se puede usar a mano. El
 paquete de Arch lo pone en el `PATH`. Como plugin de Omarchy (o en una copia
 del repositorio) no está; crea antes un alias:
 
 ```bash
-alias omarchy-tool=~/.config/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/omarchy-tool
-omarchy-tool status                          # estado de todos los módulos (JSON)
-omarchy-tool uninstall                       # limpia integraciones y ajustes sin compartir
-omarchy-tool self-update                     # actualiza ya si hay versión nueva
-omarchy-tool windows-disks enable|disable
-omarchy-tool windows-disks add /mnt/datos [Nombre]
-omarchy-tool windows-disks remove /mnt/datos
-omarchy-tool windows-disks letter /mnt/datos X   # o "next"
-omarchy-tool web-devices enable|disable
-omarchy-tool web-devices add 1b1c:2b0d            # vendor:product (lsusb)
-omarchy-tool web-devices remove 1b1c:2b0d
-omarchy-tool exe-icons enable|disable
-omarchy-tool exe-proton enable|disable
-omarchy-tool exe-proton saves-list                # JSON: lo que tendría una copia, y las copias
-omarchy-tool exe-proton saves-preview NOMBRE      # JSON: lo que contiene una copia
-omarchy-tool exe-proton saves-save
-omarchy-tool exe-proton saves-load NOMBRE
-omarchy-tool exe-proton saves-folder /mnt/datos   # "" vuelve a la carpeta por defecto y apaga la copia automática
-omarchy-tool proton-saves enable|disable          # la copia automática; necesita carpeta elegida
-omarchy-tool cleanup list                         # JSON: qué se puede limpiar
-omarchy-tool cleanup cache-mark '["uv"]' on|off
-omarchy-tool cleanup clean tmp|paccache|coredumps|journal
-omarchy-tool cleanup clean cache '["uv"]'         # solo carpetas ya marcadas
-omarchy-tool cleanup clean orphans REVISIÓN       # la revisión de cleanup list
-omarchy-tool network-ip enable|disable
-omarchy-tool network-ip dhcp enp6s0              # adaptador a DHCP
-omarchy-tool usb-windows enable|disable
-omarchy-tool usb-windows add 093a:822a            # vendor:product (lsusb)
-omarchy-tool usb-windows remove 093a:822a
-omarchy-tool usb-windows move linux|windows 093a:822a  # con Windows abierto
-omarchy-tool usb-windows move linux --all            # lo mismo que SUPER+ALT+U
-omarchy-tool plugins on|off io.github.gsus67.omarchy-taskbar
+alias gfa-tool=~/.config/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/gfa-tool
+gfa-tool status                          # estado de todos los módulos (JSON)
+gfa-tool uninstall                       # limpia integraciones y ajustes sin compartir
+gfa-tool self-update                     # actualiza ya si hay versión nueva
+gfa-tool windows-disks enable|disable
+gfa-tool windows-disks add /mnt/datos [Nombre]
+gfa-tool windows-disks remove /mnt/datos
+gfa-tool windows-disks letter /mnt/datos X   # o "next"
+gfa-tool web-devices enable|disable
+gfa-tool web-devices add 1b1c:2b0d            # vendor:product (lsusb)
+gfa-tool web-devices remove 1b1c:2b0d
+gfa-tool exe-icons enable|disable
+gfa-tool exe-proton enable|disable
+gfa-tool exe-proton saves-list                # JSON: lo que tendría una copia, y las copias
+gfa-tool exe-proton saves-preview NOMBRE      # JSON: lo que contiene una copia
+gfa-tool exe-proton saves-save
+gfa-tool exe-proton saves-load NOMBRE
+gfa-tool exe-proton saves-folder /mnt/datos   # "" vuelve a la carpeta por defecto y apaga la copia automática
+gfa-tool proton-saves enable|disable          # la copia automática; necesita carpeta elegida
+gfa-tool cleanup list                         # JSON: qué se puede limpiar
+gfa-tool cleanup cache-mark '["uv"]' on|off
+gfa-tool cleanup clean tmp|paccache|coredumps|journal
+gfa-tool cleanup clean cache '["uv"]'         # solo carpetas ya marcadas
+gfa-tool cleanup clean orphans REVISIÓN       # la revisión de cleanup list
+gfa-tool network-ip enable|disable
+gfa-tool network-ip dhcp enp6s0              # adaptador a DHCP
+gfa-tool usb-windows enable|disable
+gfa-tool usb-windows add 093a:822a            # vendor:product (lsusb)
+gfa-tool usb-windows remove 093a:822a
+gfa-tool usb-windows move linux|windows 093a:822a  # con Windows abierto
+gfa-tool usb-windows move linux --all            # lo mismo que SUPER+ALT+U
+gfa-tool plugins on|off io.github.gsus67.omarchy-taskbar
 ```
 
 ## Añadir un módulo

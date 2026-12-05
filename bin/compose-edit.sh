@@ -1,7 +1,8 @@
 #!/bin/bash
 
-# Sets what omarchy-tool adds to Omarchy's Windows VM compose. Run as root
-# through pkexec by omarchy-tool and by uninstall.sh.
+# Sets what gfa-tool adds to Omarchy's Windows VM compose. Run as root
+# through pkexec by gfa-tool and by uninstall.sh. The "# omarchy-tool"
+# markers keep their old name so rows written by older versions still match.
 #
 #   compose-edit.sh [--share FOLDER]... [--usb VVVV:PPPP]... [--usb-bus live]
 #

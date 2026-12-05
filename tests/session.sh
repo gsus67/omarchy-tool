@@ -14,12 +14,12 @@ import "app" as App
 ShellRoot { App.PluginService {} }
 EOF
 mkdir -p "$session_test/plugin/bin"
-cat >"$session_test/plugin/bin/omarchy-tool" <<'EOF'
+cat >"$session_test/plugin/bin/gfa-tool" <<'EOF'
 #!/bin/bash
 printf '%s\n' "$*" >>"$SESSION_TEST_LOG"
 if [[ $1 == session ]]; then exec sleep 30; fi
 EOF
-cat >"$session_test/plugin/bin/omarchy-tool-app" <<'EOF'
+cat >"$session_test/plugin/bin/gfa-tool-app" <<'EOF'
 #!/bin/bash
 printf 'window %s\n' "$*" >>"$SESSION_TEST_LOG"
 EOF
@@ -75,7 +75,7 @@ session_run() {
     OMARCHY_TOOL_STATE_DIR="$session_test/state" OMARCHY_TOOL_WINDOWS_SHARED="$session_test/Windows" \
     OMARCHY_TOOL_HYPR_DIR="$session_test/no-hypr" "$@"
 }
-session_run timeout 25 "$pkgroot/usr/bin/omarchy-tool" session >"$session_test/worker.log" 2>&1 &
+session_run timeout 25 "$pkgroot/usr/bin/gfa-tool" session >"$session_test/worker.log" 2>&1 &
 session_pid=$!
 session_request="$session_test/Windows/Omarchy Tool/Periféricos/.devolver-usb"
 for _ in {1..50}; do [[ -d ${session_request%/*} ]] && break; sleep 0.1; done
@@ -104,10 +104,10 @@ session_request_handled() {
 check "package session handles the Windows return request without a window" \
   'session_request_handled'
 # The worker exits once its binary disappears on package removal.
-mv -- "$pkgshare/bin/omarchy-tool" "$session_test/packaged-tool"
+mv -- "$pkgshare/bin/gfa-tool" "$session_test/packaged-tool"
 wait "$session_pid" 2>/dev/null
 session_exit=$?
-mv -- "$session_test/packaged-tool" "$pkgshare/bin/omarchy-tool"
+mv -- "$session_test/packaged-tool" "$pkgshare/bin/gfa-tool"
 check "package session exits when the package was removed" '((session_exit == 0))'
 
 if [[ ! -x /usr/bin/quickshell ]]; then
@@ -182,12 +182,12 @@ cat >"$window_test/lifecycle.inc" <<'EOF'
 EOF
 sed -e "/id: panelWindow/r $window_test/lifecycle.inc" \
   -e '/\/\/ A Loader/i\              id: modulePage' "$repo/ToolPanel.qml" >"$window_test/ToolPanel.qml"
-cat >"$window_test/bin/omarchy-tool" <<'EOF'
+cat >"$window_test/bin/gfa-tool" <<'EOF'
 #!/bin/bash
 case $1 in
   status) printf '%s\n' '{"modules":{"disk-tiles":{"enabled":false},"windows-vm":{"available":true,"installed":true,"running":true}}}' ;;
   stderr-ok) echo 'Vacuuming done' >&2 ;;
-  stderr-fail) echo 'omarchy-tool: Permission denied' >&2; exit 1 ;;
+  stderr-fail) echo 'gfa-tool: Permission denied' >&2; exit 1 ;;
   cleanup) echo '{"categories":[]}' ;;
   exe-proton) echo '{"groups":[]}' ;;
   windows-vm)
@@ -203,7 +203,7 @@ case $1 in
   *) echo "$1" >>"$WINDOW_TEST_LOG" ;;
 esac
 EOF
-chmod +x "$window_test/bin/omarchy-tool"
+chmod +x "$window_test/bin/gfa-tool"
 export WINDOW_TEST_LOG="$session_test/actions.log" WINDOW_RELEASE="$session_test/window-release"
 window_log="$session_test/window.log"
 window_start() {

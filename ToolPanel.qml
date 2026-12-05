@@ -7,18 +7,18 @@ import "Commons"
 import "Commons" as Commons
 import "Ui"
 
-// Omarchy Tool standalone window. It opens on the System tab; a module
+// GFA Tool standalone window. It opens on the System tab; a module
 // button opens that module's own page.
 //
-// All state and side effects live in bin/omarchy-tool; this file only shows
-// `omarchy-tool status` and runs module actions. Each module's page is a QML
+// All state and side effects live in bin/gfa-tool; this file only shows
+// `gfa-tool status` and runs module actions. Each module's page is a QML
 // file under modules/ that receives `status` (its slice of the status JSON)
 // and calls `tool.run([...])`. Every module reports `status.enabled` and has
 // `enable`/`disable` actions for its list control. Add a module by listing it
 // in `modules` below.
 Scope {
   id: root
-  property string ipcTarget: "omarchy-tool"
+  property string ipcTarget: "gfa-tool"
   readonly property bool opened: panelWindow.visible
   property color barForeground: Commons.Color.foreground
   property color windowBackground: Commons.Color.background
@@ -179,7 +179,7 @@ Scope {
   function moduleAvailable(id) {
     return id === "windows-vm" ? moduleStatus(id).available === true : moduleStatus(id).available !== false
   }
-  readonly property string toolPath: decodeURIComponent(String(Qt.resolvedUrl("bin/omarchy-tool")).replace(/^file:\/\//, ""))
+  readonly property string toolPath: decodeURIComponent(String(Qt.resolvedUrl("bin/gfa-tool")).replace(/^file:\/\//, ""))
   property var status: ({})
   property var translations: ({})
   readonly property string language: (Quickshell.env("LC_ALL") || Quickshell.env("LC_MESSAGES") || Quickshell.env("LANG") || Qt.locale().name).toLowerCase().split(/[_.-]/)[0] === "es" ? "es" : "en"
@@ -188,7 +188,7 @@ Scope {
     return catalog[source] || source
   }
   FileView {
-    path: root.toolPath.replace(/\/bin\/omarchy-tool$/, "/i18n/messages.json")
+    path: root.toolPath.replace(/\/bin\/gfa-tool$/, "/i18n/messages.json")
     onLoaded: { try { root.translations = JSON.parse(text()) } catch (e) { root.translations = ({}) } }
   }
   property string error: ""
@@ -239,7 +239,7 @@ Scope {
     typing = false
   }
 
-  // Run `omarchy-tool <args...>`, then refresh. Actions run one at a time in
+  // Run `gfa-tool <args...>`, then refresh. Actions run one at a time in
   // order so quick clicks can't race each other on the config file.
   function run(args) {
     queue = queue.concat([args])
@@ -275,7 +275,7 @@ Scope {
 
   function actionTitle(args) {
     var module = root.modules.filter(function(m) { return m.id === args[0] })[0]
-    return module ? module.title : "Omarchy Tool"
+    return module ? module.title : "GFA Tool"
   }
 
   function diskTilesMessage() {
@@ -394,7 +394,7 @@ Scope {
     }
     onExited: function(exitCode) {
       password = ""
-      if (exitCode !== 0) root.error = rdpStderr.text.trim().replace(/^omarchy-tool: /, "")
+      if (exitCode !== 0) root.error = rdpStderr.text.trim().replace(/^(?:gfa|omarchy)-tool: /, "")
       root.refresh()
       Qt.callLater(root.quitIfIdle)
     }
@@ -412,10 +412,11 @@ Scope {
         var stderr = actionStderr.text.trim()
         if (root.activeAction[0] === "cleanup") {
           // The CLI prints command diagnostics before its translated summary.
-          var summary = /(?:^|\n)omarchy-tool: ([^\n]+)$/.exec(stderr)
+          // Helpers older than v0.0.50 still say omarchy-tool.
+          var summary = /(?:^|\n)(?:gfa|omarchy)-tool: ([^\n]+)$/.exec(stderr)
           root.error = summary ? summary[1] : root.t("No se pudo completar la limpieza.")
         } else {
-          root.error = stderr.replace(/^omarchy-tool: /, "")
+          root.error = stderr.replace(/^(?:gfa|omarchy)-tool: /, "")
         }
       }
       if (root.isSwitch(root.activeAction)) {
@@ -434,7 +435,8 @@ Scope {
     implicitHeight: 720
     // Never narrower than the content minimum plus the panel padding.
     minimumSize: Qt.size(Style.spacing.contentMinWidth + 2 * Style.spacing.panelPadding, 0)
-    title: "Omarchy Tool"
+    // bin/gfa-tool's Hyprland window rule matches this title.
+    title: "GFA Tool"
     color: "transparent"
 
     BorderSurface {
@@ -503,7 +505,7 @@ Scope {
               Text {
                 id: title
                 textFormat: Text.PlainText
-                text: root.current ? root.current.title : "Omarchy Tool"
+                text: root.current ? root.current.title : "GFA Tool"
                 color: root.contentForeground
                 font.pixelSize: Style.font.title
                 font.bold: true

@@ -39,9 +39,18 @@ class SavesError(Exception):
         self.source = source
 
 
+def tool_directory(variable, base):
+    """The folder `variable` names, else gfa-tool under `base`. Until gfa-tool
+    first runs and moves it, the folder keeps its old name, omarchy-tool."""
+    if os.environ.get(variable):
+        return Path(os.environ[variable])
+    new, old = base / "gfa-tool", base / "omarchy-tool"
+    return old if not new.is_dir() and old.is_dir() else new
+
+
 def config_directory():
     home = Path.home()
-    return Path(os.environ.get("OMARCHY_TOOL_CONFIG_DIR") or Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config") / "omarchy-tool")
+    return tool_directory("OMARCHY_TOOL_CONFIG_DIR", Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config"))
 
 
 def module_config():
@@ -380,7 +389,7 @@ def prune_automatic(copies, newest, keep=AUTO_KEEP):
 
 def state_directory():
     home = Path.home()
-    return Path(os.environ.get("OMARCHY_TOOL_STATE_DIR") or Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share") / "omarchy-tool")
+    return tool_directory("OMARCHY_TOOL_STATE_DIR", Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share"))
 
 
 def fingerprint_file():

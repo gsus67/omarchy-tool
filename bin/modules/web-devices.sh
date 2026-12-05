@@ -83,7 +83,7 @@ web_devices_disable() {
 web_devices_add() {
   local id=${1:-} name=${2:-}
   id=${id,,}
-  web_devices_valid_id "$id" || fail "usage: omarchy-tool web-devices add <vvvv:pppp> [name]"
+  web_devices_valid_id "$id" || fail "usage: gfa-tool web-devices add <vvvv:pppp> [name]"
   if [[ -z $name ]]; then
     name=$(web_devices_connected_json | jq -r --arg id "$id" '.[] | select(.id == $id) | .name')
   fi
@@ -97,7 +97,7 @@ web_devices_add() {
 web_devices_remove() {
   local id=${1:-}
   id=${id,,}
-  web_devices_valid_id "$id" || fail "usage: omarchy-tool web-devices remove <vvvv:pppp>"
+  web_devices_valid_id "$id" || fail "usage: gfa-tool web-devices remove <vvvv:pppp>"
   config_update '.modules["web-devices"].devices |= (. // [] | map(select(.id != $id)))' --arg id "$id"
   web_devices_apply
 }

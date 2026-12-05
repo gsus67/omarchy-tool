@@ -18,7 +18,7 @@ source "$helper_dir/localize.sh"
 if ((EUID == 0)); then export LC_ALL=C.UTF-8; fi
 
 vm_fail() {
-  printf 'omarchy-tool: %s\n' "$(tool_text "$@")" >&2
+  printf 'gfa-tool: %s\n' "$(tool_text "$@")" >&2
   exit 1
 }
 
@@ -110,7 +110,7 @@ vm_check_container() {
   container=$(run_system docker container ls -a --filter 'name=^/omarchy-windows$' \
     --format '{{.Label "com.docker.compose.project"}}:{{.Label "com.docker.compose.project.working_dir"}}')
   [[ -z $container || ( -f $owner && $container == "$project:$WINDOWS_VM_DIR" ) ]] ||
-    vm_fail 'Ya existe un contenedor omarchy-windows ajeno a Omarchy Tool.'
+    vm_fail 'Ya existe un contenedor omarchy-windows ajeno a GFA Tool.'
 }
 
 vm_check_compose() {
@@ -482,7 +482,7 @@ vm_usb() {
     -- omarchy-windows) || vm_fail 'Windows no está abierto'
   read -r container label path <<<"$info"
   [[ $container =~ ^[0-9a-f]{64}$ && $label == "$project" && $path == "$WINDOWS_VM_DIR" ]] ||
-    vm_fail 'Ya existe un contenedor omarchy-windows ajeno a Omarchy Tool.'
+    vm_fail 'Ya existe un contenedor omarchy-windows ajeno a GFA Tool.'
   run_system env OMARCHY_TOOL_USB_CONTAINER="$container" /usr/bin/bash "$helper_dir/usb-live.sh" "$@"
 }
 

@@ -3,13 +3,14 @@
 
 _omarchy_tool_tips() {
   cat <<'EOF'
-==> omarchy-tool: open it from the app launcher or with `omarchy-tool-app`.
+==> GFA Tool: open it from the app launcher or with `gfa-tool-app`.
 ==> In a running Hyprland/UWSM session, opening the app starts the user service.
 ==> To start it manually as your desktop user:
-      systemctl --user start omarchy-tool-session.service
+      systemctl --user start gfa-tool-session.service
 ==> A keyboard shortcut for the window (hyprland.conf):
-      bind = SUPER ALT, T, exec, omarchy-tool-app toggle
-==> Before removing the package, run `omarchy-tool uninstall` as your user.
+      bind = SUPER ALT, T, exec, gfa-tool-app toggle
+==> The old commands omarchy-tool and omarchy-tool-app still work until v0.1.0.
+==> Before removing the package, run `gfa-tool uninstall` as your user.
 EOF
 }
 
@@ -26,8 +27,9 @@ post_remove() {
   # or a checkout in any location. Root cannot establish their ownership by
   # scanning homes. Leave cleanup to the owning user's uninstaller.
   cat <<'EOF'
-==> omarchy-tool: if this was your last installation, use your session
+==> GFA Tool: if this was your last installation, use your session
     environment to remove its settings and shared system helpers:
-      bash "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-tool/uninstall.sh"
+      bash "${XDG_DATA_HOME:-$HOME/.local/share}/gfa-tool/uninstall.sh"
+    (omarchy-tool/uninstall.sh instead if gfa-tool never ran there).
 EOF
 }

@@ -36,6 +36,8 @@ jobs:
         run: runuser -u ci -- env HOME=/home/ci OMARCHY_TOOL_REQUIRE_IPC=1 bash tests/run.sh
       - name: Locale tests
         run: runuser -u ci -- env HOME=/home/ci bash tests/i18n.sh
+      - name: Rename migration tests
+        run: runuser -u ci -- env HOME=/home/ci bash tests/migrate.sh
       - name: Plugin manifest
         run: jq empty manifest.json
 
@@ -125,7 +127,7 @@ jobs:
         with:
           persist-credentials: false
       - name: ShellCheck (errors)
-        run: shellcheck --severity=error --shell=bash bin/*.sh bin/omarchy-tool bin/omarchy-tool-app bin/exe-thumbnailer bin/modules/*.sh tests/*.sh packaging/*.sh packaging/PKGBUILD packaging/omarchy-tool.install
+        run: shellcheck --severity=error --shell=bash bin/*.sh bin/gfa-tool bin/gfa-tool-app bin/omarchy-tool bin/omarchy-tool-app bin/exe-thumbnailer bin/modules/*.sh tests/*.sh packaging/*.sh packaging/PKGBUILD packaging/omarchy-tool.install
 
   codeql:
     name: CodeQL (${{ matrix.language }})

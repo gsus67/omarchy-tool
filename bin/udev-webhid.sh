@@ -2,7 +2,7 @@
 
 # Lets the logged-in user's browser reach chosen USB HID devices (WebHID, for
 # web configurators like CORSAIR Web Hub). Run as root through pkexec by
-# omarchy-tool (web-devices module) and by uninstall.sh.
+# gfa-tool (web-devices module) and by uninstall.sh.
 #
 #   udev-webhid.sh [vvvv:pppp ...]
 #

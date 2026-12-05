@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Moves a USB device between Linux and the running Omarchy Windows VM without
-# closing Windows. Run as root through pkexec by omarchy-tool (usb-windows).
+# closing Windows. Run as root through pkexec by gfa-tool (usb-windows).
 #
 #   usb-live.sh attach|detach VVVV:PPPP...
 #

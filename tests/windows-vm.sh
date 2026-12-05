@@ -297,7 +297,7 @@ if [[ -n ${VM_TEST_RDP_SIGNAL:-} ]]; then kill -s "$VM_TEST_RDP_SIGNAL" "$$"; fi
 exit "${VM_TEST_RDP_RC:-0}"
 FAKE
 chmod 700 "$work/bin/"*
-tool="$repo/bin/omarchy-tool"
+tool="$repo/bin/gfa-tool"
 export OMARCHY_TOOL_PRIV=pkexec VM_TEST_TOOL="$tool"
 
 "$tool" status | jq -e '.modules["windows-vm"] | .available and (.installed | not)' >/dev/null
@@ -458,7 +458,7 @@ if VM_TEST_BROWSER_RC=3 "$tool" windows-vm console 2>"$work/error" ||
 fi
 : >"$work/browser"
 VM_TEST_READY_AFTER=1 "$tool" windows-vm launch
-grep -Fq 'Connect via RDP in Omarchy Tool once' "$work/notices"
+grep -Fq 'Connect via RDP in GFA Tool once' "$work/notices"
 if ! grep -Fxq 'http://127.0.0.1:8006/?resize=scale' "$work/browser" ||
    [[ -e $work/probe || -e $work/rdp || -e $work/stopped ]] ||
    tail -n "+$((before + 1))" "$work/argv" | grep -Fq -- '--env-file /dev/null up'; then
@@ -608,7 +608,7 @@ mkdir -- "$work/checkout"
 cp -a -- "$repo"/{bin,i18n,manifest.json} "$work/checkout/"
 printf '\n# Same-version edit\n' >>"$work/checkout/bin/windows-vm.sh"
 before=$(wc -l <"$work/argv")
-if "$work/checkout/bin/omarchy-tool" windows-vm stop 2>"$work/error"; then
+if "$work/checkout/bin/gfa-tool" windows-vm stop 2>"$work/error"; then
   printf 'Same-version helper edit was accepted on stop\n' >&2
   exit 1
 fi
@@ -618,7 +618,7 @@ cmp -- "$repo/bin/windows-vm.sh" "$OMARCHY_TOOL_SYSTEM_DIR/windows-vm.sh"
 
 # The verified package can take over at the same version.
 touch "$work/checkout/.packaged"
-"$work/checkout/bin/omarchy-tool" windows-vm stop
+"$work/checkout/bin/gfa-tool" windows-vm stop
 [[ -f $work/stopped ]]
 cmp -- "$work/checkout/bin/windows-vm.sh" "$OMARCHY_TOOL_SYSTEM_DIR/windows-vm.sh"
 rm -- "$work/stopped"
@@ -780,7 +780,7 @@ for fallback in stale legacy missing-password not-ready; do
   if [[ $fallback == not-ready ]]; then readiness=2; fi
   env -u LC_ALL LC_MESSAGES=es VM_TEST_READY_AFTER="$readiness" "$tool" windows-vm launch
   [[ -s $work/browser && ! -e $work/rdp && ! -e $work/stopped ]]
-  grep -Fq 'Conectar por RDP de Omarchy Tool' "$work/notices"
+  grep -Fq 'Conectar por RDP de GFA Tool' "$work/notices"
   case $fallback in
     stale|legacy) [[ ! -e $work/probe ]] ;;
     not-ready) [[ $(<"$work/probe") == 1 ]] ;;

@@ -1,4 +1,4 @@
-# Omarchy Tool
+# GFA Tool
 
 **English** · [Español](README.es.md)
 
@@ -12,7 +12,13 @@ starts, finishes or fails. Disk tiles distinguishes installed files from a loade
 was already running, it asks you to close and reopen it. Automatic startup
 sync does not generate notifications.
 
-![Omarchy Tool panel, System tab](preview.png)
+![GFA Tool panel, System tab](preview.png)
+
+GFA Tool was called Omarchy Tool until v0.0.50. The `omarchy-tool` and
+`omarchy-tool-app` commands still work as aliases until v0.1.0, and the first
+run moves `~/.config/omarchy-tool` and `~/.local/share/omarchy-tool` to
+`gfa-tool`, leaving a link with the old name. System paths, the plugin id and
+the package name keep the old name.
 
 The panel, its modules, states and notifications follow the system language
 (`LC_ALL`, `LC_MESSAGES`, `LANG`). English and Spanish are included; other
@@ -28,7 +34,7 @@ paths stay the same so existing shortcuts keep working.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) and `udev`, all part of
   a standard Omarchy install. The Arch package includes these dependencies and
   `hyprpolkitagent`. If polkit reports a missing agent in the graphical session,
-  Omarchy Tool starts the agent's user service and retries once.
+  GFA Tool starts the agent's user service and retries once.
   The **.exe icons** module installs `icoutils`
   if it is missing; its cache cleanup uses the system's `python3`.
 - **Open .exe with Proton** needs the `multilib` repository enabled. It installs
@@ -42,7 +48,7 @@ paths stay the same so existing shortcuts keep working.
   from its protected package tree. Plugin installs send the current plugin
   contents to the installer on first use and when the manifest version changes.
   If the contents change without a version change, the action stops before
-  prompting. Use `omarchy-tool system-helpers reinstall` to explicitly approve
+  prompting. Use `gfa-tool system-helpers reinstall` to explicitly approve
   the new contents.
 
 ## Install, update and remove
@@ -57,18 +63,18 @@ omarchy plugin remove io.github.gsus67.omarchy-tool
 
 The plugin keeps itself up to date: it checks GitHub at startup and every 6
 hours, and when there is a new version it runs `omarchy plugin update
-io.github.gsus67.omarchy-tool` and shows a notification. `omarchy-tool self-update` does the same
+io.github.gsus67.omarchy-tool` and shows a notification. `gfa-tool self-update` does the same
 on demand.
 
-Your settings are stored in `~/.config/omarchy-tool/config.json`, outside the
+Your settings are stored in `~/.config/gfa-tool/config.json`, outside the
 plugin, so updates never erase them.
 
-The plugin adds an **Omarchy Tool** application entry that opens its standalone
+The plugin adds a **GFA Tool** application entry that opens its standalone
 window.
 
 ### Plain Arch Linux (Hyprland)
 
-This checkout builds version **0.0.49**. Clone the repository to build and
+This checkout builds version **0.0.50**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash
@@ -83,17 +89,18 @@ files from that checkout into `omarchy-tool-source.tar` and passes `-si` to
 `makepkg`. It removes the temporary archive when the build finishes, including
 on failure. CI uses the same build script.
 
-The package puts the tool in `/usr/share/omarchy-tool`, adds the two commands to
-your `PATH`, and installs an **Omarchy Tool** application entry. Open it from
+The package puts the tool in `/usr/share/omarchy-tool`, adds the `gfa-tool` and
+`gfa-tool-app` commands (and their old names) to your `PATH`, and installs a
+**GFA Tool** application entry. Open it from
 the app launcher. Launching it starts the user service in a running UWSM
 session, even if you installed the package after signing in. The service
 applies saved settings and watches for Windows USB events with the window
 closed. It also starts automatically in Hyprland sessions that activate
 `graphical-session.target` and export `HYPRLAND_INSTANCE_SIGNATURE` to the
 user service manager, as UWSM does. To start it manually, run
-`systemctl --user start omarchy-tool-session.service`.
+`systemctl --user start gfa-tool-session.service`.
 If you start Hyprland directly without that target, add
-`exec-once = omarchy-tool session` to `hyprland.conf` (or its Lua equivalent).
+`exec-once = gfa-tool session` to `hyprland.conf` (or its Lua equivalent).
 
 The package includes Chromium for the Windows console and browser peripherals,
 Nautilus and its Python bindings for disk views and .exe thumbnails,
@@ -106,8 +113,8 @@ building the new version the same way. [Changelog](CHANGELOG.md)
 Removing it takes two steps, because pacman cannot clean your home folder:
 
 ```bash
-systemctl --user stop omarchy-tool-session.service
-omarchy-tool uninstall        # run as each user who used the package
+systemctl --user stop gfa-tool-session.service
+gfa-tool uninstall            # run as each user who used the package
 sudo pacman -R omarchy-tool
 ```
 
@@ -117,29 +124,31 @@ the Omarchy plugin or package still uses them. If the last package has already
 been removed, run the saved uninstaller from the relevant user's session:
 
 ```bash
-bash "${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-tool/uninstall.sh"
+bash "${XDG_DATA_HOME:-$HOME/.local/share}/gfa-tool/uninstall.sh"
 ```
 
 The uninstaller uses one password prompt for system changes. If you remove
 an older installation before the protected helpers are installed, its system
-changes and Windows shares may remain. Reinstall Omarchy Tool, run
-`omarchy-tool system-helpers reinstall`, then run the uninstaller again.
+changes and Windows shares may remain. Reinstall GFA Tool, run
+`gfa-tool system-helpers reinstall`, then run the uninstaller again.
 
 ## Open the app
 
-Open **Omarchy Tool** from the application launcher, or run `omarchy-tool-app`.
+Open **GFA Tool** from the application launcher, or run `gfa-tool-app`.
 It runs one window at a time: opening it again brings up the same window, and
-`omarchy-tool-app toggle` closes it if it is open. For a keyboard shortcut on
+`gfa-tool-app toggle` closes it if it is open. On Omarchy the window floats at
+560x720. For a keyboard shortcut on
 plain Hyprland, add to `hyprland.conf`:
 
 ```ini
-bind = SUPER ALT, T, exec, omarchy-tool-app toggle
+bind = SUPER ALT, T, exec, gfa-tool-app toggle
 ```
 
 With a Lua Hyprland config, bind the same command with the equivalent syntax
 from the [Hyprland wiki](https://wiki.hypr.land/). The tool never edits your
 Hyprland configuration outside Omarchy. Update older shortcuts and scripts from
-`omarchy-shell omarchy-tool toggle` to `omarchy-tool-app toggle`.
+`omarchy-shell omarchy-tool toggle` or `omarchy-tool-app toggle` to
+`gfa-tool-app toggle`.
 
 ## Leaves no trace
 
@@ -152,20 +161,20 @@ Hyprland configuration outside Omarchy. Update older shortcuts and scripts from
   installation, cleanup also removes its settings and disks from the Windows
   configuration (asks for your password). The plugin service launches the
   saved copy of `bin/uninstall.sh` when it unloads.
-- `omarchy-tool uninstall` runs the same cleanup by hand (see
+- `gfa-tool uninstall` runs the same cleanup by hand (see
   [Command line](#command-line)).
 
 Files the plugin may write outside its folder, removed by the cleanup except
 for the Wine prefix, your Proton copies, diagnostic logs and umu-managed
 runtimes/caches:
 
-- `~/.config/omarchy-tool/` (settings) and `~/.local/share/omarchy-tool/`
-  (state and the uninstaller copy)
-- `~/.local/share/applications/omarchy-tool.desktop`, plus the per-adapter IP
+- `~/.config/gfa-tool/` (settings) and `~/.local/share/gfa-tool/`
+  (state and the uninstaller copy), plus the `omarchy-tool` links to them
+- `~/.local/share/applications/gfa-tool.desktop`, plus the per-adapter IP
   and DNS entries in `~/.config/omarchy/extensions/omarchy-menu.jsonc` while
   **Network per adapter** is on
-- `~/.config/hypr/omarchy-tool.lua` and one guarded line in `hyprland.lua`
-  (the **SUPER + ALT + U** shortcut)
+- `~/.config/hypr/gfa-tool.lua` and one guarded line in `hyprland.lua`
+  (on Omarchy, the floating window rule and the **SUPER + ALT + U** shortcut)
 - The `/shared2`, `/shared3` and `/dev/bus/usb` lines in
   `/var/lib/omarchy/windows/docker-compose.yml`
 - `/etc/udev/rules.d/70-omarchy-tool-webhid.rules`
@@ -213,17 +222,17 @@ account and password in the guest. If Setup cannot find the disk
 or network, browse the auxiliary setup drive for `$WinPEDriver$\vioscsi` or
 `$WinPEDriver$\NetKVM` and load the corresponding driver. Enable **Remote Desktop**
 with Network Level Authentication (NLA) in Windows. Connect from the panel
-or run `omarchy-tool windows-vm rdp USER` in a terminal. The tool saves the RDP
+or run `gfa-tool windows-vm rdp USER` in a terminal. The tool saves the RDP
 password in the keyring when an active session exits normally, even without a
 window-close event. Follow any prompt to create or unlock your keyring. The tool
 warns you if it cannot save the password.
 With no keyring available, enter the password each time.
 Setup and RDP never put the Windows password in Compose, command arguments or
-Omarchy Tool's state files.
+GFA Tool's state files.
 
 Choose **Windows** in your app menu or **Open Windows** in the panel. During
 initial setup, Windows opens in the browser console and the VM stays running.
-After setup, click **Connect via RDP** in Omarchy Tool once to save credentials
+After setup, click **Connect via RDP** in GFA Tool once to save credentials
 for this installation. Dockur records the completed boot when the container
 shuts down. Until then, the launcher uses the saved credentials when a quick
 Remote Desktop negotiation succeeds. Once the boot is recorded, the launcher
@@ -232,16 +241,16 @@ Remote Desktop window, the launcher shuts down the VM. If you restart Windows,
 sign out, or disconnect from inside Windows, the launcher leaves the VM running.
 If Remote Desktop fails to connect, the client crashes, or you cancel, the
 launcher skips automatic shutdown and offers the browser console. To keep the VM
-running after closing Remote Desktop, run `omarchy-tool windows-vm launch --keep-alive`.
-Use `omarchy-tool windows-vm launch --no-rdp` to start only the VM.
-Run `omarchy-tool apply` to refresh the menu entry on an existing installation.
+running after closing Remote Desktop, run `gfa-tool windows-vm launch --keep-alive`.
+Use `gfa-tool windows-vm launch --no-rdp` to start only the VM.
+Run `gfa-tool apply` to refresh the menu entry on an existing installation.
 
 The console at `127.0.0.1:8006` uses an nftables rule to allow only the VM
 owner's Linux UID and root. The rule also covers direct access to noVNC and raw
 VNC on the VM's Docker bridge, for IPv4 and IPv6. A systemd unit loads the
 rule at boot. Docker's automatic restart is disabled, and the container
 refuses to start Windows if the rule has not been loaded for the current boot.
-Opening an older VM through Omarchy Tool recreates its container and bridge
+Opening an older VM through GFA Tool recreates its container and bridge
 with this protection while preserving the disk and shares. The rule reserves
 local TCP port 8006 while the VM is installed. RDP on TCP and UDP port 3389
 remains reachable by other local accounts and requires Windows credentials.
@@ -262,13 +271,13 @@ the panel to return USB devices to Linux.
 
 **Uninstall** in the VM page stops the VM and lets you keep or confirm deletion
 of its disk. The shared files are kept either way. In a terminal use
-`omarchy-tool windows-vm remove --keep-data` or explicitly choose
-`--delete-data`. Uninstalling Omarchy Tool also removes the VM registration
+`gfa-tool windows-vm remove --keep-data` or explicitly choose
+`--delete-data`. Uninstalling GFA Tool also removes the VM registration
 and keeps the disk by default outside a terminal. Use
-`omarchy-tool uninstall --delete-vm-data` to explicitly delete it.
+`gfa-tool uninstall --delete-vm-data` to explicitly delete it.
 Packages are kept by default. After removing the VM, run
-`omarchy-tool windows-vm packages-remove --owned` to remove only the VM packages
-that Omarchy Tool installed.
+`gfa-tool windows-vm packages-remove --owned` to remove only the VM packages
+that GFA Tool installed.
 
 ### Disks in Windows
 
@@ -281,11 +290,11 @@ directories with root-owned parents that group members and other users cannot
 write to. Spaces and printable UTF-8 are allowed. Quotes, backslashes, colons,
 commas, hashes, dollar signs and control characters are rejected.
 
-When Omarchy Tool manages the VM on plain Arch, each extra shared folder must
+When GFA Tool manages the VM on plain Arch, each extra shared folder must
 contain at least one file or directory before starting Windows. If a disk is
 empty, add a file on Linux or unshare it in **Disks in Windows**.
 
-If your VM still has unsafe shares from an older version, Omarchy Tool
+If your VM still has unsafe shares from an older version, GFA Tool
 announces their removal at login and asks for your password. The saved entries
 remain visible in the panel so you can remove them or choose a supported path.
 If a shared disk is absent or unmounted, Tool keeps your selection. It removes
@@ -338,7 +347,7 @@ time). Up to 4 devices.
   QEMU monitor (`bin/usb-live.sh`, with `pkexec`).
 - **Without a mouse:** **SUPER + ALT + U** returns everything to Linux and
   turns those switches off, even while the Windows window has the keyboard (a
-  `dont_inhibit` binding in `~/.config/hypr/omarchy-tool.lua`, loaded by
+  `dont_inhibit` binding in `~/.config/hypr/gfa-tool.lua`, loaded by
   `hyprland.lua` with a guarded line). Inside Windows, **Shared › Omarchy Tool ›
   Periféricos › Devolver periféricos a Linux** does the same. When you pass
   something to Windows, a notification reminds you of both ways.
@@ -412,8 +421,8 @@ missing. If `multilib` is disabled, it reports an error without changing
 `pacman.conf`. A pre-existing package is never removed.
 
 The versioned `bin/run-exe.sh` is installed as a user-owned executable at
-`~/.local/share/omarchy-tool/exe-proton/run-exe`. After an update, reapply the
-enabled module with `omarchy-tool exe-proton apply` to refresh the runner.
+`~/.local/share/gfa-tool/exe-proton/run-exe`. After an update, reapply the
+enabled module with `gfa-tool exe-proton apply` to refresh the runner.
 A hidden `omarchy-tool-run-exe.desktop` handler becomes the default for the five Windows
 executable/installer MIME types. The module saves the previous default for each
 one once, restores them on disable/uninstall, and unsets ones previously empty.
@@ -551,14 +560,14 @@ exactly those later, unless they were changed in between. With a static IP,
 
 The module page lists each adapter with its IP and DNS and, with a static IP,
 a **Back to DHCP** button. Turning the module off or uninstalling removes the
-menu entries and the helper copy in `~/.local/share/omarchy-tool/`; the
+menu entries and the helper copy in `~/.local/share/gfa-tool/`; the
 network keeps whatever was last chosen.
 
 ### Plugins
 
 Turns your installed Omarchy plugins on and off from the panel, with one switch
 each. The list comes from `omarchy plugin list`, so plugins you add later show
-up by themselves; built-in plugins and Omarchy Tool itself are left out. It
+up by themselves; built-in plugins and GFA Tool itself are left out. It
 uses Omarchy's own `omarchy plugin enable|disable`: no password, and nothing is
 written outside the plugin's settings. When a bar icon is turned off its place
 (section and position) is remembered, and it goes back there when turned on.
@@ -568,43 +577,43 @@ only swap it with `omarchy bar use`.
 
 ## Command line
 
-The panel only calls `bin/omarchy-tool`, which you can also use by hand. The
+The panel only calls `bin/gfa-tool`, which you can also use by hand. The
 Arch package puts it on your `PATH`. As an Omarchy plugin (or a checkout) it
 is not there; add an alias first:
 
 ```bash
-alias omarchy-tool=~/.config/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/omarchy-tool
-omarchy-tool status                          # state of every module (JSON)
-omarchy-tool uninstall                       # clean up integrations and any unshared settings
-omarchy-tool self-update                     # update now if there is a new version
-omarchy-tool windows-disks enable|disable
-omarchy-tool windows-disks add /mnt/data [Name]
-omarchy-tool windows-disks remove /mnt/data
-omarchy-tool windows-disks letter /mnt/data X    # or "next"
-omarchy-tool web-devices enable|disable
-omarchy-tool web-devices add 1b1c:2b0d            # vendor:product (lsusb)
-omarchy-tool web-devices remove 1b1c:2b0d
-omarchy-tool exe-icons enable|disable
-omarchy-tool exe-proton enable|disable
-omarchy-tool exe-proton saves-list                # JSON: what a copy would hold, and the copies
-omarchy-tool exe-proton saves-preview NAME        # JSON: what a copy contains
-omarchy-tool exe-proton saves-save
-omarchy-tool exe-proton saves-load NAME
-omarchy-tool exe-proton saves-folder /mnt/datos   # "" goes back to the default, and turns the automatic copy off
-omarchy-tool proton-saves enable|disable          # the automatic copy; needs a chosen folder
-omarchy-tool cleanup list                         # JSON: what can be cleaned
-omarchy-tool cleanup cache-mark '["uv"]' on|off
-omarchy-tool cleanup clean tmp|paccache|coredumps|journal
-omarchy-tool cleanup clean cache '["uv"]'         # only folders already marked
-omarchy-tool cleanup clean orphans REVISION       # the revision from cleanup list
-omarchy-tool network-ip enable|disable
-omarchy-tool network-ip dhcp enp6s0              # adapter back to DHCP
-omarchy-tool usb-windows enable|disable
-omarchy-tool usb-windows add 093a:822a            # vendor:product (lsusb)
-omarchy-tool usb-windows remove 093a:822a
-omarchy-tool usb-windows move linux|windows 093a:822a  # with Windows open
-omarchy-tool usb-windows move linux --all            # same as SUPER+ALT+U
-omarchy-tool plugins on|off io.github.gsus67.omarchy-taskbar
+alias gfa-tool=~/.config/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/gfa-tool
+gfa-tool status                          # state of every module (JSON)
+gfa-tool uninstall                       # clean up integrations and any unshared settings
+gfa-tool self-update                     # update now if there is a new version
+gfa-tool windows-disks enable|disable
+gfa-tool windows-disks add /mnt/data [Name]
+gfa-tool windows-disks remove /mnt/data
+gfa-tool windows-disks letter /mnt/data X    # or "next"
+gfa-tool web-devices enable|disable
+gfa-tool web-devices add 1b1c:2b0d            # vendor:product (lsusb)
+gfa-tool web-devices remove 1b1c:2b0d
+gfa-tool exe-icons enable|disable
+gfa-tool exe-proton enable|disable
+gfa-tool exe-proton saves-list                # JSON: what a copy would hold, and the copies
+gfa-tool exe-proton saves-preview NAME        # JSON: what a copy contains
+gfa-tool exe-proton saves-save
+gfa-tool exe-proton saves-load NAME
+gfa-tool exe-proton saves-folder /mnt/datos   # "" goes back to the default, and turns the automatic copy off
+gfa-tool proton-saves enable|disable          # the automatic copy; needs a chosen folder
+gfa-tool cleanup list                         # JSON: what can be cleaned
+gfa-tool cleanup cache-mark '["uv"]' on|off
+gfa-tool cleanup clean tmp|paccache|coredumps|journal
+gfa-tool cleanup clean cache '["uv"]'         # only folders already marked
+gfa-tool cleanup clean orphans REVISION       # the revision from cleanup list
+gfa-tool network-ip enable|disable
+gfa-tool network-ip dhcp enp6s0              # adapter back to DHCP
+gfa-tool usb-windows enable|disable
+gfa-tool usb-windows add 093a:822a            # vendor:product (lsusb)
+gfa-tool usb-windows remove 093a:822a
+gfa-tool usb-windows move linux|windows 093a:822a  # with Windows open
+gfa-tool usb-windows move linux --all            # same as SUPER+ALT+U
+gfa-tool plugins on|off io.github.gsus67.omarchy-taskbar
 ```
 
 ## Adding a module

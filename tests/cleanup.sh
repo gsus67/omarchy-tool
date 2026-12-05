@@ -193,14 +193,14 @@ CLEANUP_TEST_DISMISSED=1 cleanup_proton_stderr "Proton cleanup keeps exit 126 an
 check "cleanup CLI keeps the command diagnostic and reports failure in English" \
   '! env OMARCHY_TOOL_PRIV=pkexec LC_ALL=C.UTF-8 "$tool" cleanup clean coredumps 2>"$cleanup_root/error" &&
    grep -qxF "raw command diagnostic" "$cleanup_root/error" &&
-   grep -qxF "omarchy-tool: Could not complete the cleanup." "$cleanup_root/error"'
+   grep -qxF "gfa-tool: Could not complete the cleanup." "$cleanup_root/error"'
 check "cleanup CLI reports a dismissed password prompt in Spanish" \
   '! env OMARCHY_TOOL_PRIV=pkexec CLEANUP_TEST_DISMISSED=1 "$tool" cleanup clean coredumps 2>"$cleanup_root/error" &&
    grep -qxF "Error executing command as another user: Request dismissed" "$cleanup_root/error" &&
-   grep -qxF "omarchy-tool: Limpieza cancelada." "$cleanup_root/error"'
+   grep -qxF "gfa-tool: Limpieza cancelada." "$cleanup_root/error"'
 if [[ -x /usr/bin/quickshell ]]; then
   cleanup_probe_dir="$work/cleanup-probe"
-  cleanup_probe_repo=${tool%/bin/omarchy-tool}
+  cleanup_probe_repo=${tool%/bin/gfa-tool}
   mkdir -p "$cleanup_probe_dir"
   cp -a -- "$cleanup_probe_repo"/{Commons,Ui,modules,bin,i18n,ToolPanel.qml,manifest.json} "$cleanup_probe_dir/"
   cat >"$cleanup_probe_dir/cleanup-probe.qml" <<'QML'

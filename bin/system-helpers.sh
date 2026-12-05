@@ -53,7 +53,7 @@ system_bundle() {
 system_error() {
   PRIVILEGED_ERROR=$1
   if ! declare -F fail >/dev/null; then
-    printf 'omarchy-tool: %s\n' "$(tool_text "$PRIVILEGED_ERROR")" >&2
+    printf 'gfa-tool: %s\n' "$(tool_text "$PRIVILEGED_ERROR")" >&2
   fi
   return 1
 }
@@ -99,7 +99,7 @@ system_run() {
   sys=$(system_directory) || return
   if [[ $action == uninstall || -z ${TOOL_DIR:-} ]]; then
     system_use_installed || {
-      system_error 'Los ayudantes protegidos aún no están instalados. Reinstala Omarchy Tool, ejecuta omarchy-tool system-helpers reinstall y vuelve a desinstalar. Las carpetas compartidas de Windows pueden seguir activas.'
+      system_error 'Los ayudantes protegidos aún no están instalados. Reinstala GFA Tool, ejecuta gfa-tool system-helpers reinstall y vuelve a desinstalar. Las carpetas compartidas de Windows pueden seguir activas.'
       return
     }
     privileged /usr/bin/bash "$sys/root.sh" "$action" "$@"
@@ -134,7 +134,7 @@ system_run() {
     IFS= read -r installed_version <"$sys/SOURCE" || return
     if [[ $version == "$installed_version" ]]; then
       system_current "$TOOL_DIR" "$sys" || {
-        system_error 'Los ayudantes cambiaron sin cambiar de versión. Para reinstalarlos manualmente, ejecuta omarchy-tool system-helpers reinstall.'
+        system_error 'Los ayudantes cambiaron sin cambiar de versión. Para reinstalarlos manualmente, ejecuta gfa-tool system-helpers reinstall.'
         return
       }
       [[ $action != refresh ]] || return 0

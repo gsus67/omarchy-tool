@@ -123,7 +123,7 @@ PY
   then
     return 0
   fi
-  printf 'omarchy-tool: %s\n' "$(tool_text 'No se pudo borrar el certificado RDP local de la VM.')" >&2
+  printf 'gfa-tool: %s\n' "$(tool_text 'No se pudo borrar el certificado RDP local de la VM.')" >&2
   return 1
 }
 

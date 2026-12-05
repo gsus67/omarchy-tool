@@ -97,7 +97,7 @@ privileged_command() {
     fi
     if ! declare -F fail >/dev/null; then
       # A closed stderr pipe can kill the shell running the printf builtin.
-      (printf 'omarchy-tool: %s\n' "$(tool_text "$PRIVILEGED_ERROR")" >&2) || :
+      (printf 'gfa-tool: %s\n' "$(tool_text "$PRIVILEGED_ERROR")" >&2) || :
     fi
   else
     cat -- "$privileged_temp/stderr" >&2 || :

@@ -1,12 +1,12 @@
 [Unit]
-Description=Apply Omarchy Tool settings and watch for Windows USB events
+Description=Apply GFA Tool settings and watch for Windows USB events
 PartOf=graphical-session.target
 # UWSM imports the Hyprland signature before graphical-session.target starts.
 After=wayland-session-waitenv.service
 ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
 
 [Service]
-ExecStart=/usr/bin/omarchy-tool session
+ExecStart=/usr/bin/gfa-tool session
 Restart=on-failure
 
 [Install]

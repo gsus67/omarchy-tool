@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# Where omarchy-tool runs: Omarchy or plain Arch with Hyprland, and how this
+# Where gfa-tool runs: Omarchy or plain Arch with Hyprland, and how this
 # tree got there (Omarchy plugin, system package or a plain checkout).
-# Sourced by bin/omarchy-tool.
+# Sourced by bin/gfa-tool.
 
 # Omarchy is there while its `omarchy` command is.
 platform_omarchy() {
@@ -34,10 +34,10 @@ platform_install() {
 tool_notify() {
   local urgency=$1 title=$2 message=$3
   if platform_omarchy && command -v omarchy-notification-send >/dev/null 2>&1; then
-    timeout 3 omarchy-notification-send --app-name "Omarchy Tool" -u "$urgency" \
+    timeout 3 omarchy-notification-send --app-name "GFA Tool" -u "$urgency" \
       "$title" "$message" >/dev/null 2>&1 || true
   elif command -v notify-send >/dev/null 2>&1; then
-    timeout 3 notify-send -a "Omarchy Tool" -u "$urgency" -- "$title" "$message" >/dev/null 2>&1 || true
+    timeout 3 notify-send -a "GFA Tool" -u "$urgency" -- "$title" "$message" >/dev/null 2>&1 || true
   fi
   return 0
 }

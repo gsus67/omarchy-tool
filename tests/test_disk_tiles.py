@@ -273,7 +273,7 @@ class DiskTilesLifecycle(unittest.TestCase):
                    OMARCHY_TOOL_UDEV_RULES=str(self.root / "rules"),
                    OMARCHY_TOOL_THUMBNAILERS_DIR=str(self.root / "thumbnailers"))
         def tool(*arguments):
-            result = subprocess.run([str(ROOT / "bin/omarchy-tool"), *arguments], env=env,
+            result = subprocess.run([str(ROOT / "bin/gfa-tool"), *arguments], env=env,
                                     capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             return result
@@ -297,7 +297,7 @@ class DiskTilesLifecycle(unittest.TestCase):
         self.assertFalse(state.exists())
         self.assertFalse(config.exists())
         notice_log.write_text("")
-        failed = subprocess.run([str(ROOT / "bin/omarchy-tool"), "disk-tiles", "enable"],
+        failed = subprocess.run([str(ROOT / "bin/gfa-tool"), "disk-tiles", "enable"],
                                 env=env | {"DISK_TILES_TEST_PROBE_FAIL": "1"}, capture_output=True, text=True)
         self.assertNotEqual(failed.returncode, 0)
         notices = notice_log.read_text().splitlines()

@@ -80,7 +80,7 @@ windows_vm_priv() {
 }
 
 windows_vm_desktop() (
-  local launcher="$TOOL_DIR/bin/omarchy-tool" icon scratch icon_scratch=''
+  local launcher="$TOOL_DIR/bin/gfa-tool" icon scratch icon_scratch=''
   icon=$(windows_vm_icon_path)
   launcher=${launcher//\\/\\\\}
   launcher=${launcher//\"/\\\"}
@@ -187,6 +187,7 @@ windows_vm_start_error() {
   local detail=''
   if [[ -n ${start_dir:-} ]]; then
     detail=$(tail -n 1 -- "$start_dir/stderr" | LC_ALL=C tr -d '[:cntrl:]')
+    detail=${detail#gfa-tool: }
     detail=${detail#omarchy-tool: }
   fi
   fail "${detail:-$1}"
@@ -238,13 +239,13 @@ windows_vm_launch_done() {
 windows_vm_rdp_interrupted() {
   windows_vm_cancel_child
   OPERATION_ERROR=$(tool_text 'Se canceló Escritorio remoto. Windows sigue encendido.')
-  printf 'omarchy-tool: %s\n' "$OPERATION_ERROR" >&2
+  printf 'gfa-tool: %s\n' "$OPERATION_ERROR" >&2
   exit "$1"
 }
 
 windows_vm_setup_console() {
   windows_vm_open_console || fail "$WINDOWS_VM_CONSOLE_ERROR"
-  tool_notify normal Windows "$(tool_text 'Cuando termine la instalación de Windows, usa una vez el botón Conectar por RDP de Omarchy Tool.')"
+  tool_notify normal Windows "$(tool_text 'Cuando termine la instalación de Windows, usa una vez el botón Conectar por RDP de GFA Tool.')"
 }
 
 windows_vm_launch() {
@@ -271,6 +272,7 @@ windows_vm_launch() {
   start_dir=$(mktemp -d) || fail 'no se pudo abrir Windows'
   if ! boot_state=$(windows_vm_start --boot-state 2>"$start_dir/stderr"); then
     OPERATION_ERROR=$(tail -n 1 -- "$start_dir/stderr")
+    OPERATION_ERROR=${OPERATION_ERROR#gfa-tool: }
     OPERATION_ERROR=${OPERATION_ERROR#omarchy-tool: }
     cat -- "$start_dir/stderr" >&2
     exit 1
@@ -294,7 +296,7 @@ windows_vm_launch() {
   lock=$(tool_lock_dir "$STATE_DIR") || return
   exec 8>&-
   if [[ $boot_state == windows-booted ]]; then
-    user=$(windows_vm_saved_account "$install_id") || fail 'Guarda tus credenciales de Windows conectándote desde Omarchy Tool.'
+    user=$(windows_vm_saved_account "$install_id") || fail 'Guarda tus credenciales de Windows conectándote desde GFA Tool.'
     windows_vm_wait_rdp || fail 'Se agotó el tiempo de espera de Escritorio remoto.'
   fi
   windows_vm_rdp_relock "$lock" "$install_id" || fail 'La VM de Windows cambió durante el lanzamiento.'
@@ -421,7 +423,7 @@ windows_vm_forget_rejected_password() {
 windows_vm_password_warning() {
   local message
   message=$(tool_text 'No se pudo guardar la contraseña de Escritorio remoto en el llavero.')
-  printf 'omarchy-tool: %s\n' "$message" >&2
+  printf 'gfa-tool: %s\n' "$message" >&2
   tool_notify normal Windows "$message" 8>&- 9>&-
 }
 
@@ -463,7 +465,7 @@ windows_vm_rdp_session() {
     return
   fi
   if [[ -z $vm_password && -n $expected_run ]]; then
-    fail 'Guarda tus credenciales de Windows conectándote desde Omarchy Tool.'
+    fail 'Guarda tus credenciales de Windows conectándote desde GFA Tool.'
   fi
   if [[ -z $vm_password && -t 0 ]]; then
     printf '%s ' "$(tool_text 'Introduce la contraseña de Windows.')" >&2

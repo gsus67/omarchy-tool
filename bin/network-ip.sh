@@ -28,7 +28,13 @@ HERE=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 source "$HERE/i18n.sh"
 # DNS servers this script copied into a connection when its IP went static,
 # one "uuid servers" line each, so DHCP takes back only those.
-DNS_RECORD="${OMARCHY_TOOL_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/omarchy-tool}/network-ip.dns"
+STATE_HOME=${XDG_DATA_HOME:-$HOME/.local/share}
+STATE_DIR=${OMARCHY_TOOL_STATE_DIR:-$STATE_HOME/gfa-tool}
+# Until gfa-tool first runs and moves it, the folder keeps its old name.
+if [[ -z ${OMARCHY_TOOL_STATE_DIR:-} && ! -d $STATE_DIR && -d $STATE_HOME/omarchy-tool ]]; then
+  STATE_DIR=$STATE_HOME/omarchy-tool
+fi
+DNS_RECORD="$STATE_DIR/network-ip.dns"
 NOTIFY=false
 
 die() {
