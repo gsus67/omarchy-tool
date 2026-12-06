@@ -15,6 +15,7 @@ system_sources=(
   bin/windows-vm-paths.sh
   bin/share-paths.sh
   bin/udev-webhid.sh
+  bin/ssh-port.sh
   bin/usb-live.sh
   bin/exe-icons.sh
   bin/exe-thumbnailer

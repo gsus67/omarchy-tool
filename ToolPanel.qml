@@ -93,6 +93,7 @@ Scope {
     { id: "proton-saves", tab: "omarchy", title: root.t("Copias de Proton"), source: "modules/ProtonSaves.qml" },
     { id: "cleanup", tab: "omarchy", title: root.t("Limpieza"), source: "modules/Cleanup.qml", switchable: false },
     { id: "network-ip", tab: "omarchy", title: root.t("Red por adaptador"), source: "modules/NetworkIp.qml", installable: true },
+    { id: "ssh-port", tab: "omarchy", title: root.t("Puerto SSH"), source: "modules/SshPort.qml", switchable: false },
     { id: "plugins", tab: "omarchy", title: root.t("Plugins"), source: "modules/Plugins.qml", switchable: false },
     { id: "web-devices", tab: "omarchy", title: root.t("Periféricos en navegador"), source: "modules/WebDevices.qml", installable: true },
     { id: "windows-vm", tab: "windows", title: root.t("Máquina virtual de Windows"), source: "modules/WindowsVm.qml", switchable: false },
@@ -104,7 +105,7 @@ Scope {
   // above; the Windows VM tab has no headings.
   readonly property var sections: [
     { tab: "omarchy", title: root.t("Windows y Proton"), ids: ["disk-tiles", "exe-icons", "exe-proton", "proton-saves"] },
-    { tab: "omarchy", title: root.t("Sistema"), ids: ["cleanup", "network-ip"] },
+    { tab: "omarchy", title: root.t("Sistema"), ids: ["cleanup", "network-ip", "ssh-port"] },
     { tab: "omarchy", title: root.t("Extensiones"), ids: ["plugins", "web-devices"] }
   ]
   function sectionTitle(moduleId) {
@@ -120,6 +121,7 @@ Scope {
     "proton-saves": { icon: 0xF0193, description: root.t("Guarda y recupera partidas y datos.") },
     "cleanup": { icon: 0xF00E2, description: root.t("Libera espacio de cachés y registros.") },
     "network-ip": { icon: 0xF0317, description: root.t("IP y DNS para cada adaptador.") },
+    "ssh-port": { icon: 0xF08C0, description: root.t("Activa SSH y abre su puerto.") },
     "plugins": { icon: 0xF0431, description: root.t("Activa o desactiva tus plugins.") },
     "web-devices": { icon: 0xF0553, description: root.t("Dispositivos USB para páginas web.") },
     "windows-vm": { icon: 0xF0379, description: root.t("Crea, arranca y conecta Windows.") },

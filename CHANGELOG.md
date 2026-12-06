@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.52
+
+- New **SSH port** page in System (#38). **Open** starts and enables the SSH server and lets one TCP port (22 unless you choose another) through the firewall that is running: firewalld on Fedora, ufw or nftables on Arch. It asks for confirmation first, warning that any device that can reach this computer may try to connect, and then for your password. **Close** takes back only what Open changed: the one rule it added, and sshd only if Open started or enabled it. A rule or a running sshd that was there before stays.
+- The page shows the real state: whether sshd is running, something listens on the port and the firewall lets it in. ufw and nftables only answer root, so for them it trusts the record kept in `/var/lib/omarchy-tool/ssh-port`, and it notices when nftables reloads its rules and drops the one Tool added.
+- From the command line: `gfa-tool ssh-port open [port]` and `gfa-tool ssh-port close`. Uninstalling GFA Tool closes the port if Tool opened it.
+
 ## 0.0.51
 
 - First step towards Fedora (#36). GFA Tool reads the distribution once from `/etc/os-release` and shows its name beside the title, in the panel and in `gfa-tool help`. `gfa-tool status` reports it as `platform.distro` and `platform.distroName`.

@@ -14,6 +14,12 @@
 #                                   prints the reason (a message key) if not
 #   distro_package_remove <name>    removes it, keeping it when another
 #                                   package depends on it
+#   distro_ssh_package              the package with the SSH server
+#   distro_ssh_unit                 the SSH server's systemd unit
+#   distro_firewalls=(...)          firewalls the SSH port may be opened in
+#                                   (firewalld, ufw, nftables), first active
+#                                   one wins; any other running one is
+#                                   reported as not supported
 #
 # Any other distribution keeps those features off: its commands just fail.
 # Sourced by bin/gfa-tool and, through bin/system-package.sh, by the helpers.
@@ -97,6 +103,7 @@ distro_load() {
   distro_detect
   # shellcheck disable=SC2034 # Read by the files that source this one.
   distro_query=(false) distro_owned_query=(false) distro_install=(false) distro_remove=(false)
+  distro_ssh_package=openssh distro_ssh_unit=sshd.service distro_firewalls=()
   distro_package_name() { printf '%s\n' "$1"; }
   distro_package_ready() { printf '%s\n' "$DISTRO_UNSUPPORTED"; return 1; }
   distro_package_remove() { return 0; }
@@ -108,6 +115,45 @@ distro_load() {
     # shellcheck source=bin/distro/arch.sh
     source "$dir/$DISTRO_ID.sh"
   fi
+}
+
+# distro_firewall: the first running firewall, or none. Those in
+# distro_firewalls are looked for first, then every other one Tool knows, so
+# a firewall this distribution does not support (distro_firewall_supported)
+# is reported instead of being taken for no firewall at all. ufw counts only
+# while /etc/ufw/ufw.conf enables it: its service stays active even after
+# `ufw disable`. OMARCHY_TOOL_UFW_CONF points tests at a fake file; only the
+# desktop user may set it.
+distro_firewall() {
+  local name conf=/etc/ufw/ufw.conf
+  if ((EUID != 0)) && [[ -n ${OMARCHY_TOOL_UFW_CONF:-} ]]; then conf=$OMARCHY_TOOL_UFW_CONF; fi
+  for name in "${distro_firewalls[@]+"${distro_firewalls[@]}"}" firewalld ufw nftables; do
+    systemctl is-active --quiet -- "$name.service" </dev/null 2>/dev/null || continue
+    if [[ $name == ufw && -r $conf ]] && ! grep -qixE 'ENABLED="?yes"?[[:space:]]*' -- "$conf"; then
+      continue
+    fi
+    printf '%s\n' "$name"
+    return 0
+  done
+  printf 'none\n'
+}
+
+# distro_firewall_supported <firewall>: whether Tool can open the SSH port in
+# that firewall on this distribution. none needs no rule, so it counts.
+distro_firewall_supported() {
+  [[ $1 == none ]] || distro_word "$1" "${distro_firewalls[*]+"${distro_firewalls[*]}"}"
+}
+
+# distro_firewall_stamp <firewall>: changes whenever that firewall loads its
+# rules from disk again (a restart or a reboot), which drops any rule added
+# while it ran. Only nftables needs it: firewalld and ufw keep the rules they
+# are given. Prints nothing for the others.
+distro_firewall_stamp() {
+  local boot since
+  [[ $1 == nftables ]] || return 0
+  boot=$(</proc/sys/kernel/random/boot_id) || return 0
+  since=$(systemctl show -P ActiveEnterTimestampMonotonic -- nftables.service </dev/null 2>/dev/null) || since=''
+  printf '%s-%s\n' "$boot" "$since"
 }
 
 # distro_package_installed <name>: whether this distribution has it installed.

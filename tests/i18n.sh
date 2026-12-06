@@ -21,6 +21,8 @@ export XDG_RUNTIME_DIR="$work/runtime"
 export OMARCHY_TOOL_USB_SYS="$work/usb" OMARCHY_TOOL_HIDRAW_SYS="$work/hid"
 export OMARCHY_TOOL_COMPOSE="$work/compose.yml" OMARCHY_TOOL_VM_PID=""
 export OMARCHY_TOOL_OMARCHY=/usr/bin/false
+# No SSH server here, so status never asks the real systemctl or firewall.
+export OMARCHY_TOOL_SSHD="$work/no-sshd" OMARCHY_TOOL_SSH_STATE="$work/ssh-port-state"
 printf '%s\n' 'PRETTY_NAME="Arch Linux"' 'ID=arch' >"$work/os-release"
 export OMARCHY_TOOL_OS_RELEASE="$work/os-release"
 printf '{}\n' > "$OMARCHY_TOOL_COMPOSE"

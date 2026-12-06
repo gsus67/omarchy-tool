@@ -117,6 +117,7 @@ case $action in
   usb-live) helper=usb-live.sh ;;
   exe-icons) helper=exe-icons.sh ;;
   proton-package) helper=exe-proton.sh ;;
+  ssh-port) helper=ssh-port.sh ;;
   reinstall) (($# == 0)); exit ;;
   uninstall)
     icons=() proton=false vm_data="" keep_helpers=false
@@ -144,6 +145,13 @@ case $action in
       root_helper compose-edit.sh
     fi
     root_helper udev-webhid.sh
+    # Takes back the SSH port only if the ssh-port module opened it. A
+    # failure (a stopped firewall) warns and lets the uninstall go on.
+    if ! root_helper ssh-port.sh close; then
+      # shellcheck source=bin/localize.sh
+      source "$sys/localize.sh"
+      printf 'gfa-tool: %s\n' "$(tool_text 'No se pudo cerrar el puerto SSH. Quita a mano su regla del cortafuegos y para sshd si no lo usas.')" >&2
+    fi
     root_helper exe-icons.sh remove "${icons[@]}"
     if [[ $proton == true ]]; then
       root_helper exe-proton.sh remove --owned

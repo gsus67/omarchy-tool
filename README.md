@@ -74,7 +74,7 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-This checkout builds version **0.0.51**. Clone the repository to build and
+This checkout builds version **0.0.52**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash
@@ -189,6 +189,8 @@ runtimes/caches:
 - The `/shared2`, `/shared3` and `/dev/bus/usb` lines in
   `/var/lib/omarchy/windows/docker-compose.yml`
 - `/etc/udev/rules.d/70-omarchy-tool-webhid.rules`
+- `/var/lib/omarchy-tool/ssh-port` and the one firewall rule **SSH port**
+  added (tagged `gfa-tool-ssh` in ufw and nftables), while it is open
 - `/usr/local/bin/omarchy-tool-exe-thumbnailer` and
   `~/.local/share/thumbnailers/omarchy-tool-exe.thumbnailer`
 - `~/.local/share/applications/omarchy-tool-run-exe.desktop` and Windows MIME
@@ -574,6 +576,27 @@ a **Back to DHCP** button. Turning the module off or uninstalling removes the
 menu entries and the helper copy in `~/.local/share/gfa-tool/`; the
 network keeps whatever was last chosen.
 
+### SSH port
+
+In the **System** tab, lets other computers reach this one over SSH. **Open**
+asks you to confirm first (any device that can reach this computer may try to
+connect, from the Internet too if your router forwards the port), then for
+your password. It starts and enables the SSH server and lets one TCP port
+(22 unless you type another) through the firewall that is running: firewalld
+on Fedora, ufw or nftables on Arch. It adds one rule for that port only, and
+none if the port was already let in; it never turns the firewall off. The port
+must be one `sshd` listens on (`Port` in `/etc/ssh/sshd_config`).
+
+**Close** takes back only what **Open** changed, as recorded in
+`/var/lib/omarchy-tool/ssh-port`: the rule it added, and sshd only if Open
+started or enabled it. SSH opened outside GFA Tool stays open.
+
+The page shows the real state: sshd running, something listening on the port
+and the firewall letting it in. firewalld answers any user; ufw and nftables
+only answer root, so for them the page trusts the record, and it notices when
+nftables reloads its rules (a restart or a reboot) and drops the rule. Install
+`openssh` (Arch) or `openssh-server` (Fedora) first.
+
 ### Plugins
 
 Turns your installed Omarchy plugins on and off from the panel, with one switch
@@ -619,6 +642,8 @@ gfa-tool cleanup clean cache '["uv"]'         # only folders already marked
 gfa-tool cleanup clean orphans REVISION       # the revision from cleanup list
 gfa-tool network-ip enable|disable
 gfa-tool network-ip dhcp enp6s0              # adapter back to DHCP
+gfa-tool ssh-port open [2222]                # start sshd and open the port (22 by default)
+gfa-tool ssh-port close                      # undo only what open did
 gfa-tool usb-windows enable|disable
 gfa-tool usb-windows add 093a:822a            # vendor:product (lsusb)
 gfa-tool usb-windows remove 093a:822a

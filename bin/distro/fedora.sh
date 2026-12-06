@@ -8,6 +8,12 @@ distro_query=(rpm -q --quiet --whatprovides)
 distro_owned_query=(rpm -q --quiet)
 distro_install=(dnf install -y)
 distro_remove=(rpm -e)
+# The SSH server (ssh-port module): its package and unit, and the firewall
+# it sits behind. Any other running firewall (ufw, nftables) is reported as
+# not supported.
+distro_ssh_package=openssh-server
+distro_ssh_unit=sshd.service
+distro_firewalls=(firewalld)
 
 # Fedora ships Docker's engine as moby-engine.
 distro_package_name() {

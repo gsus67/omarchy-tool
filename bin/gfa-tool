@@ -73,6 +73,7 @@ operation_title() {
     windows-disks) tool_text 'Discos en Windows' ;;
     usb-windows) tool_text 'Periféricos en Windows' ;;
     web-devices) tool_text 'Periféricos en navegador' ;;
+    ssh-port) tool_text 'Puerto SSH' ;;
     plugins) tool_text 'Plugins' ;;
   esac
 }
@@ -340,6 +341,13 @@ cmd_status() {
       .value.summary = (
         if (.key == "windows-disks" or .key == "usb-windows") and (.value.vmInstalled | not) then t("Windows no está instalado")
         elif .key == "windows-vm" then t(.value.summary)
+        elif .key == "ssh-port" then
+          if (.value.installed | not) then t("Sin instalar")
+          elif .value.firewallSupported == false then counttext("Cortafuegos %1 no compatible"; .value.firewall)
+          elif .value.open and .value.firewall == "none" then counttext("Abierto en el puerto %1, sin cortafuegos"; .value.port)
+          elif .value.open then counttext("Abierto en el puerto %1"; .value.port)
+          elif .value.sshdActive then t("SSH activo, puerto cerrado")
+          else t("Cerrado") end
         elif (.value.enabled | not) then t("Desactivado")
         elif .key == "windows-disks" then ([.value.disks[] | select(.shareable)] | length) as $count
           | counttext((if $count == 1 then "Comparte %1 disco" else "Comparte %1 discos" end); $count)
@@ -595,7 +603,8 @@ main() {
       fn=$(module_fn "$command" "$action")
       has_fn "$fn" || fail "$(tool_text 'unknown action for %1: %2' "$command" "$action")"
       # Switching off and cleaning up still work, e.g. after the VM is gone.
-      if [[ $action != disable && $action != off ]] && ! module_available "$command"; then
+      if [[ $action != disable && $action != off && $command:$action != ssh-port:close ]] &&
+        ! module_available "$command"; then
         fail "$(tool_text '%1 no está disponible en este sistema' "$command")"
       fi
       case $action in

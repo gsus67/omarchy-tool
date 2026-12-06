@@ -11,7 +11,7 @@ PANEL = ROOT / "ToolPanel.qml"
 TAB_BAR = ROOT / "Ui" / "PanelTabs.qml"
 OMARCHY_MODULES = [
     "disk-tiles", "exe-icons", "exe-proton", "proton-saves", "cleanup",
-    "network-ip", "plugins", "web-devices",
+    "network-ip", "ssh-port", "plugins", "web-devices",
 ]
 WINDOWS_MODULES = ["windows-vm", "windows-disks", "usb-windows"]
 MODULES = [
@@ -43,7 +43,7 @@ NAVIGATION = (
 
 SECTIONS = [
     ("Windows y Proton", ["disk-tiles", "exe-icons", "exe-proton", "proton-saves"]),
-    ("Sistema", ["cleanup", "network-ip"]),
+    ("Sistema", ["cleanup", "network-ip", "ssh-port"]),
     ("Extensiones", ["plugins", "web-devices"]),
 ]
 
@@ -135,7 +135,7 @@ class PanelLayout(unittest.TestCase):
         panel = PANEL.read_text()
         strings = [title for title, _ in SECTIONS] + ["Instalado"] + re.findall(
             r'description: root\.t\("([^"]+)"\)', panel)
-        self.assertLessEqual(len(set(strings) - {"Sistema"}), 14)
+        self.assertLessEqual(len(set(strings) - {"Sistema"}), 15)
         for source in strings:
             with self.subTest(source=source):
                 self.assertTrue(english.get(source), f"missing English for {source!r}")
@@ -205,7 +205,7 @@ class PanelLayout(unittest.TestCase):
     def test_modules_keep_their_controls(self):
         panel = PANEL.read_text()
         self.assertEqual(set(re.findall(r'\{ id: "([^"]+)"[^\n]*switchable: false', panel)), {
-            "windows-vm", "cleanup", "plugins",
+            "windows-vm", "cleanup", "plugins", "ssh-port",
         })
         self.assertEqual(set(re.findall(r'\{ id: "([^"]+)"[^\n]*installable: true', panel)), {
             "windows-disks", "usb-windows", "web-devices", "disk-tiles",

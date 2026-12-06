@@ -23,7 +23,7 @@ exit 125
 GUARD
   chmod 700 -- "$test_guard_dir/reject" || return
   for command in pkexec sudo doas docker docker-compose pacman pacman-conf paccache rpm dnf \
-      journalctl systemctl systemd-run nft iptables ip6tables udevadm mount umount nsenter setfacl socat \
+      journalctl systemctl systemd-run nft iptables ip6tables ufw firewall-cmd sshd udevadm mount umount nsenter setfacl socat \
       omarchy-windows-vm omarchy-launch-webapp omarchy-plugin-update omarchy-dns \
       hyprctl xdg-mime umu-run; do
     ln -s -- reject "$test_guard_dir/$command" || return
