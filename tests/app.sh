@@ -235,7 +235,7 @@ fi
 if "$qs_ipc_available"; then
 app_list_all=$(app_ipc env list)
 check "app lists available modules in tab order" \
-  '[[ $app_list_all == "disk-tiles,exe-icons,exe-proton,proton-saves,cleanup,network-ip,plugins,web-devices,windows-disks,usb-windows" ]]'
+  '[[ $app_list_all == "disk-tiles,exe-icons,exe-proton,proton-saves,cleanup,network-ip,ssh-port,plugins,web-devices,windows-disks,usb-windows" ]]'
 
 # What the launcher relies on, checked on the installed Quickshell: `ipc call`
 # fails without an instance and works with one, and -n leaves a running

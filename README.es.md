@@ -64,7 +64,7 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.51**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.52**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
@@ -180,6 +180,8 @@ gestionados por umu:
 - Las líneas `/shared2`, `/shared3` y `/dev/bus/usb` en
   `/var/lib/omarchy/windows/docker-compose.yml`
 - `/etc/udev/rules.d/70-omarchy-tool-webhid.rules`
+- `/var/lib/omarchy-tool/ssh-port` y la única regla de cortafuegos que añadió
+  **Puerto SSH** (marcada `gfa-tool-ssh` en ufw y nftables), mientras está abierto
 - `/usr/local/bin/omarchy-tool-exe-thumbnailer` y
   `~/.local/share/thumbnailers/omarchy-tool-exe.thumbnailer`
 - `~/.local/share/applications/omarchy-tool-run-exe.desktop` y los valores MIME
@@ -581,6 +583,27 @@ un botón **Volver a DHCP**. Desactivar el módulo o desinstalar quita las
 entradas del menú y la copia del script en `~/.local/share/gfa-tool/`; la
 red se queda con lo último que se eligió.
 
+### Puerto SSH
+
+En la pestaña **Sistema**, deja que otros equipos entren en este por SSH.
+**Abrir** pide confirmación primero (cualquier equipo que llegue a este podrá
+intentar conectarse, también desde Internet si el router redirige el puerto) y
+después tu contraseña. Arranca y activa el servidor SSH y deja pasar un puerto
+TCP (el 22 salvo que escribas otro) por el cortafuegos que esté en marcha:
+firewalld en Fedora, ufw o nftables en Arch. Añade una sola regla para ese
+puerto, y ninguna si el puerto ya pasaba; nunca apaga el cortafuegos. El
+puerto debe ser uno en el que escuche `sshd` (`Port` en `/etc/ssh/sshd_config`).
+
+**Cerrar** deshace solo lo que cambió **Abrir**, según el registro de
+`/var/lib/omarchy-tool/ssh-port`: la regla que añadió, y sshd solo si Abrir lo
+arrancó o lo activó. SSH abierto fuera de GFA Tool se queda abierto.
+
+La página muestra el estado real: sshd en marcha, algo escuchando en el puerto
+y el cortafuegos dejándolo pasar. firewalld responde a cualquier usuario; ufw
+y nftables solo a root, así que con ellos la página se fía del registro, y
+detecta cuando nftables recarga sus reglas (un reinicio) y pierde la regla.
+Instala antes `openssh` (Arch) u `openssh-server` (Fedora).
+
 ### Plugins
 
 Activa y desactiva desde el panel tus plugins de Omarchy instalados, con un
@@ -627,6 +650,8 @@ gfa-tool cleanup clean cache '["uv"]'         # solo carpetas ya marcadas
 gfa-tool cleanup clean orphans REVISIÓN       # la revisión de cleanup list
 gfa-tool network-ip enable|disable
 gfa-tool network-ip dhcp enp6s0              # adaptador a DHCP
+gfa-tool ssh-port open [2222]                # arranca sshd y abre el puerto (22 por defecto)
+gfa-tool ssh-port close                      # deshace solo lo que hizo open
 gfa-tool usb-windows enable|disable
 gfa-tool usb-windows add 093a:822a            # vendor:product (lsusb)
 gfa-tool usb-windows remove 093a:822a

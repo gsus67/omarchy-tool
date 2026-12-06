@@ -101,6 +101,10 @@ export OMARCHY_TOOL_WINDOWS_SHARED="$work/Windows"
 export OMARCHY_TOOL_UDEV_RULES="$work/70-omarchy-tool-webhid.rules"
 export OMARCHY_TOOL_HIDRAW_SYS="$work/sys"
 export OMARCHY_TOOL_USB_SYS="$work/usb"
+# No SSH server unless tests/ssh-port.sh fakes one: status never asks the real
+# systemctl, ss or firewall.
+export OMARCHY_TOOL_SSHD="$work/no-sshd" OMARCHY_TOOL_SSH_STATE="$work/ssh-port-state"
+export OMARCHY_TOOL_UFW_CONF="$work/ufw.conf"
 fake_usb() {
   mkdir -p "$OMARCHY_TOOL_USB_SYS/$1"
   printf '%s\n' "$2" >"$OMARCHY_TOOL_USB_SYS/$1/idVendor"
@@ -655,6 +659,9 @@ source "$repo/tests/cleanup.sh"
 # Distribution detection from fake os-release files, and Fedora's commands.
 # shellcheck source=tests/distro.sh
 source "$repo/tests/distro.sh"
+# The SSH port module, with fake systemctl, ss, sshd and firewalls.
+# shellcheck source=tests/ssh-port.sh
+source "$repo/tests/ssh-port.sh"
 
 # self-update from an install under Omarchy's plugin folder: a newer commit
 # on the remote gets pulled through Omarchy's updater; an up-to-date one

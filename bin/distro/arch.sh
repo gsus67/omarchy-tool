@@ -7,6 +7,12 @@ distro_query=(pacman -Q)
 distro_owned_query=(pacman -Q)
 distro_install=(pacman -S --needed --noconfirm)
 distro_remove=(pacman -R --noconfirm)
+# The SSH server (ssh-port module): its package and unit, and the firewalls
+# it may sit behind, in the order they are looked for. Any other running
+# firewall (firewalld) is reported as not supported.
+distro_ssh_package=openssh
+distro_ssh_unit=sshd.service
+distro_firewalls=(ufw nftables)
 
 distro_package_name() {
   printf '%s\n' "$1"
