@@ -8,7 +8,7 @@ pkgver=0.0.50
 pkgrel=1
 pkgdesc='GFA Tool: switchable system tools for Omarchy and Arch Linux (Hyprland)'
 arch=(any)
-url='https://github.com/gsus67/omarchy-tool'
+url='https://github.com/gsus67/gfa-tool'
 license=(MIT)
 depends=(
   bash coreutils jq quickshell polkit hyprpolkitagent socat acl systemd hyprland

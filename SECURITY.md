@@ -1,7 +1,7 @@
 # Security
 
 Please report vulnerabilities privately through
-[GitHub security advisories](https://github.com/gsus67/omarchy-tool/security/advisories/new)
+[GitHub security advisories](https://github.com/gsus67/gfa-tool/security/advisories/new)
 instead of a public issue.
 
 Disk tiles is a user-only Nautilus extension. Its installer records ownership,

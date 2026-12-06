@@ -56,7 +56,7 @@ paths stay the same so existing shortcuts keep working.
 ### Omarchy
 
 ```bash
-omarchy plugin add https://github.com/gsus67/omarchy-tool.git --enable
+omarchy plugin add https://github.com/gsus67/gfa-tool.git --enable
 omarchy plugin update io.github.gsus67.omarchy-tool
 omarchy plugin remove io.github.gsus67.omarchy-tool
 ```
@@ -78,7 +78,7 @@ This checkout builds version **0.0.50**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash
-git clone https://github.com/gsus67/omarchy-tool.git
+git clone https://github.com/gsus67/gfa-tool.git
 cd omarchy-tool/packaging
 bash build.sh -si
 ```

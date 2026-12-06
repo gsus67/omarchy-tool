@@ -47,7 +47,7 @@ del plugin y el nombre del paquete conservan el nombre antiguo.
 ### Omarchy
 
 ```bash
-omarchy plugin add https://github.com/gsus67/omarchy-tool.git --enable
+omarchy plugin add https://github.com/gsus67/gfa-tool.git --enable
 omarchy plugin update io.github.gsus67.omarchy-tool
 omarchy plugin remove io.github.gsus67.omarchy-tool
 ```
@@ -68,7 +68,7 @@ Este árbol compila la versión **0.0.50**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
-git clone https://github.com/gsus67/omarchy-tool.git
+git clone https://github.com/gsus67/gfa-tool.git
 cd omarchy-tool/packaging
 bash build.sh -si
 ```

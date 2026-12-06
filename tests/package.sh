@@ -124,7 +124,7 @@ for readme in README.md README.es.md; do
   check "docs: $readme explains the PKGBUILD install and the window shortcut" \
     "grep -q 'packaging/PKGBUILD' \"\$repo/$readme\" && grep -q 'gfa-tool-app toggle' \"\$repo/$readme\" && grep -q 'gfa-tool uninstall' \"\$repo/$readme\""
   check "docs: $readme documents the version, the session service and cloning the default branch" \
-    'grep -Fq -- "**$pkgbuild_ver**" "$repo/$readme" && grep -Fxq -- "git clone https://github.com/gsus67/omarchy-tool.git" "$repo/$readme" && grep -Fq -- "systemctl --user start gfa-tool-session.service" "$repo/$readme"'
+    'grep -Fq -- "**$pkgbuild_ver**" "$repo/$readme" && grep -Fxq -- "git clone https://github.com/gsus67/gfa-tool.git" "$repo/$readme" && grep -Fq -- "systemctl --user start gfa-tool-session.service" "$repo/$readme"'
 done
 check "docs: the manifest describes both systems" \
   'jq -e ".description | test(\"Arch Linux \\\\(Hyprland\\\\)\")" "$repo/manifest.json" >/dev/null'
