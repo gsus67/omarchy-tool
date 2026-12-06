@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.50
+
+- Omarchy Tool is now GFA Tool. The commands are `gfa-tool` and `gfa-tool-app`. `omarchy-tool` and `omarchy-tool-app` still work as aliases until v0.1.0.
+- The window is titled "GFA Tool" and its IPC target is `gfa-tool`. The package installs `gfa-tool.desktop` and `gfa-tool-session.service`.
+- The first run moves `~/.config/omarchy-tool` and `~/.local/share/omarchy-tool` to `gfa-tool` and leaves a link with the old name. It never deletes anything. If both folders exist, the new one is used.
+- On Omarchy, `~/.config/hypr/gfa-tool.lua` makes the window float at 560x720. It replaces the old `omarchy-tool.lua` and its line in `hyprland.lua`, and every other line stays.
+- The system paths (`/usr/local/lib/omarchy-tool`, `/var/lib/omarchy-tool/windows`, `/usr/share/omarchy-tool`), the plugin id and the package name do not change.
+
 ## 0.0.49
 
 - Two tabs, System and Windows VM, replace the grouped list and Extras.

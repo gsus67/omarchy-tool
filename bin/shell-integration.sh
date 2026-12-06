@@ -6,6 +6,35 @@ tool_lock_dir() {
   printf '%s\n' "$runtime"
 }
 
+# The line omarchy-tool (up to v0.0.49) added to hyprland.lua to load its
+# omarchy-tool.lua.
+# shellcheck disable=SC2034 # Used by bin/gfa-tool and bin/uninstall.sh.
+HYPR_OLD_LOADER_MARK="-- Added by omarchy-tool: keyboard shortcuts of its features, loaded only while they exist."
+
+# hypr_loader_remove <hyprland.lua> <mark> <file name>: drop the mark line and
+# the line after it when that one loads <file name>. Every other line stays.
+# hyprland.lua may be a link (dotfiles): the new text is written next to the
+# real file with its mode and moved over it, so the link stays a link.
+hypr_loader_remove() {
+  local main=$1 mark=$2 name=$3 target tmp
+  [[ -f $main ]] && grep -qF -- "$mark" "$main" || return 0
+  target=$(readlink -f -- "$main") && [[ -f $target ]] || return 1
+  tmp=$(mktemp "$target.XXXXXX") || return 1
+  if ! awk -v mark="$mark" -v name="$name" '
+    $0 == mark { skip = 1; next }
+    skip && index($0, name) { skip = 0; next }
+    { skip = 0; lines[++n] = $0 }
+    END {
+      while (n > 0 && lines[n] == "") n--
+      for (i = 1; i <= n; i++) print lines[i]
+    }
+  ' "$target" >"$tmp" || ! chmod --reference="$target" -- "$tmp" ||
+    ! mv -f -T -- "$tmp" "$target"; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+
 # In the given mode, rewrite <shell.json> through a jq filter and its arguments,
 # one writer at a time, and only when the result differs. The new file is
 # written next to the real file (shell.json may be a link) with its mode,
@@ -49,7 +78,7 @@ shell_json_update() (
       if [[ $mode == remove ]] && jq -se 'length == 0' "$temp/original.json" >/dev/null; then
         exit 0
       fi
-      printf 'omarchy-tool: %s: %s\n' "$shell_json" "$(tool_text 'jq no produjo un documento JSON')" >&2
+      printf 'gfa-tool: %s: %s\n' "$shell_json" "$(tool_text 'jq no produjo un documento JSON')" >&2
       exit 1
     fi
     if [[ $same == false ]]; then

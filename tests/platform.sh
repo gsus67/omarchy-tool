@@ -47,12 +47,12 @@ check "platform: plugins never asks a missing omarchy" 'arch_run "$tool" status 
 mkdir -p "$work/arch/config"
 printf '%s\n' '{"modules":{"usb-windows":{"enabled":true,"devices":[]},"windows-disks":{"enabled":true,"disks":[]}}}' >"$work/arch/config/config.json"
 arch_run "$tool" apply >/dev/null 2>&1
-check "platform: apply leaves Hyprland alone" '[[ ! -e $work/arch/hypr/omarchy-tool.lua ]] && cmp -s "$work/arch/hypr/hyprland.lua" "$work/arch-hyprland-original"'
+check "platform: apply leaves Hyprland alone" '[[ ! -e $work/arch/hypr/gfa-tool.lua && ! -e $work/arch/hypr/omarchy-tool.lua ]] && cmp -s "$work/arch/hypr/hyprland.lua" "$work/arch-hyprland-original"'
 check "platform: apply leaves no Windows folder or compose record" '[[ ! -e $work/arch/Windows && ! -e $work/arch/state/compose.applied ]]'
 
-# Omarchy user whose VM is gone, with usb-windows still on: its shortcut and
-# the loader line go on the next apply.
-HYPR_LOADER_MARK_TEXT="-- Added by omarchy-tool: keyboard shortcuts"
+# Omarchy user whose VM is gone, with usb-windows still on: its shortcut goes
+# on the next apply; the window rule and its loader line stay.
+HYPR_LOADER_MARK_TEXT="-- Added by gfa-tool: its window rule and keyboard shortcuts"
 f1="$work/focus1"
 mkdir -p "$f1/config" "$f1/hypr" "$f1/Windows"
 cp "$work/compose-original" "$f1/compose.yml"
@@ -63,9 +63,10 @@ f1_run() {
     OMARCHY_TOOL_WINDOWS_SHARED="$f1/Windows" OMARCHY_TOOL_COMPOSE="$f1/${F1_COMPOSE:-compose.yml}" "$@"
 }
 f1_run "$tool" apply >/dev/null 2>&1
-check "platform: with the VM, usb-windows has its shortcut" '[[ -f $f1/hypr/omarchy-tool.lua ]] && grep -qF -- "$HYPR_LOADER_MARK_TEXT" "$f1/hypr/hyprland.lua"'
+check "platform: with the VM, usb-windows has its shortcut" '[[ ! -e $f1/hypr/omarchy-tool.lua ]] && grep -q "SUPER + ALT + U" "$f1/hypr/gfa-tool.lua" && grep -qF -- "$HYPR_LOADER_MARK_TEXT" "$f1/hypr/hyprland.lua"'
+check "platform: on Omarchy the window floats at 560x720" 'grep -qxF "pcall(function() hl.window_rule({ match = { title = \"^GFA Tool\$\" }, float = true, size = { 560, 720 } }) end)" "$f1/hypr/gfa-tool.lua"'
 F1_COMPOSE=gone.yml f1_run "$tool" apply >/dev/null 2>&1
-check "platform: VM gone, the shortcut and its loader go" '[[ ! -e $f1/hypr/omarchy-tool.lua ]] && cmp -s "$f1/hypr/hyprland.lua" "$work/hyprland-original"'
+check "platform: VM gone, the shortcut goes and the window rule stays" '! grep -q "SUPER + ALT + U" "$f1/hypr/gfa-tool.lua" && grep -q "hl.window_rule" "$f1/hypr/gfa-tool.lua" && [[ $(grep -cF -- "$HYPR_LOADER_MARK_TEXT" "$f1/hypr/hyprland.lua") == 1 ]]'
 
 # T4: the app hides what is not available.
 if "$qs_ipc_available"; then
@@ -79,27 +80,32 @@ fi
 
 # T3: switches notify through notify-send without Omarchy.
 arch_run "$tool" web-devices disable >/dev/null 2>&1
-check "platform: notices go through notify-send" 'grep -q -- "-a Omarchy Tool" "$work/arch-notify.log" && grep -q "Desactivando" "$work/arch-notify.log"'
+check "platform: notices go through notify-send" 'grep -q -- "-a GFA Tool" "$work/arch-notify.log" && grep -q "Desactivando" "$work/arch-notify.log"'
 
 # T7: a packaged tree leaves the per-user pieces to the package.
 pkgtree="$work/pkg tree/omarchy-tool"
 mkdir -p "$pkgtree" "$work/arch/apps"
 (cd -- "$repo" && git ls-files -z --cached --others --exclude-standard | xargs -0 cp --parents -a -t "$pkgtree" --)
 : >"$pkgtree/.packaged"
-pkgtool="$pkgtree/bin/omarchy-tool"
+pkgtool="$pkgtree/bin/gfa-tool"
 printf '%s\n' '{"plugins":[{"id":"other"}],"bar":{"layout":{"left":[{"id":"io.github.gsus67.omarchy-tool"}]}}}' >"$work/arch/shell.json"
 cp "$work/arch/shell.json" "$work/arch-shell-original"
 check "package: status says package" 'arch_run "$pkgtool" status | jq -e ".platform.install == \"package\"" >/dev/null'
-rm -f "$work/arch/apps/omarchy-tool.desktop" # the checkout's apply above wrote one
+rm -f "$work/arch/apps/gfa-tool.desktop" # the checkout's apply above wrote one
 arch_run "$pkgtool" install >/dev/null 2>&1
-check "package: install writes no user app entry" '[[ ! -e $work/arch/apps/omarchy-tool.desktop ]]'
+check "package: install writes no user app entry" '[[ ! -e $work/arch/apps/gfa-tool.desktop && ! -e $work/arch/apps/omarchy-tool.desktop ]]'
 check "package: install leaves shell.json alone" 'cmp -s "$work/arch/shell.json" "$work/arch-shell-original"'
-printf '%s\n' '[Desktop Entry]' 'Name=Omarchy Tool' "Exec=\"$work/gone plugin/bin/omarchy-tool-app\"" 'Type=Application' >"$work/arch/apps/omarchy-tool.desktop"
+printf '%s\n' '[Desktop Entry]' 'Name=GFA Tool' "Exec=\"$work/gone plugin/bin/gfa-tool-app\"" 'Type=Application' >"$work/arch/apps/gfa-tool.desktop"
 arch_run "$pkgtool" apply >/dev/null 2>&1
-check "package: a user entry to a missing launcher goes" '[[ ! -e $work/arch/apps/omarchy-tool.desktop ]]'
+check "package: a user entry to a missing launcher goes" '[[ ! -e $work/arch/apps/gfa-tool.desktop ]]'
+printf '%s\n' '[Desktop Entry]' 'Name=GFA Tool' "Exec=\"$repo/bin/gfa-tool-app\"" 'Type=Application' >"$work/arch/apps/gfa-tool.desktop"
+arch_run "$pkgtool" apply >/dev/null 2>&1
+check "package: a user entry to a live launcher stays" 'grep -qF -- "$repo/bin/gfa-tool-app" "$work/arch/apps/gfa-tool.desktop"'
 printf '%s\n' '[Desktop Entry]' 'Name=Omarchy Tool' "Exec=\"$repo/bin/omarchy-tool-app\"" 'Type=Application' >"$work/arch/apps/omarchy-tool.desktop"
+printf '%s\n' '[Desktop Entry]' 'Name=Mine' 'Exec=/usr/bin/mine' 'Type=Application' >"$work/arch/apps/mine.desktop"
 arch_run "$pkgtool" apply >/dev/null 2>&1
-check "package: a user entry to a live launcher stays" 'grep -qF -- "$repo/bin/omarchy-tool-app" "$work/arch/apps/omarchy-tool.desktop"'
+check "package: the v0.0.49 omarchy-tool.desktop goes, other entries stay" '[[ ! -e $work/arch/apps/omarchy-tool.desktop && -f $work/arch/apps/mine.desktop ]]'
+rm -f "$work/arch/apps/mine.desktop"
 # T9 (focus 4): plain Hyprland without a polkit agent gets told so.
 cat >"$work/arch-bin/pkexec" <<'FAKE'
 #!/bin/bash
@@ -145,7 +151,7 @@ check "polkit: other pkexec errors pass through as they are" \
 check "polkit: the privileged command inherits the message locale" \
   '! arch_run env OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=locale LC_MESSAGES=es LANG=C "$tool" web-devices enable 2>"$work/arch-err" && grep -qx "pkexec locale: es" "$work/arch-err"'
 check "polkit: Omarchy reports the original message without starting an agent or retrying" \
-  ': >"$ARCH_AUTH_LOG"; ! arch_run env LC_ALL=es_ES.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]] && grep -Fxq "omarchy-tool: Falta un agente de polkit: instala y arranca hyprpolkitagent" "$work/arch-err"'
+  ': >"$ARCH_AUTH_LOG"; ! arch_run env LC_ALL=es_ES.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]] && grep -Fxq "gfa-tool: Falta un agente de polkit: instala y arranca hyprpolkitagent" "$work/arch-err"'
 auth_retry_log=$(printf 'pkexec\nstart agent\npkexec')
 auth_success_log=$(printf '%s\nauthorized action' "$auth_retry_log")
 check "polkit: a graphical session without an agent starts it and retries once" \
@@ -168,7 +174,7 @@ arch_run env OMARCHY_TOOL_STATE_DIR="$u11/state" "$tool" install
 check "polkit: Proton cleanup without an agent says so and keeps its record" \
   '! arch_run env OMARCHY_TOOL_PRIV=pkexec bash "$u11/state/exe-proton/cleanup.sh" 2>"$work/arch-err" && grep -q "agente de polkit" "$work/arch-err" && ! grep -q "No authentication agent" "$work/arch-err" && [[ -f $u11/state/exe-proton/umu-installed ]]'
 check "polkit: cached Proton cleanup detects Omarchy without platform.sh" \
-  ': >"$ARCH_AUTH_LOG"; ! arch_run env LC_ALL=C.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec bash "$u11/state/exe-proton/cleanup.sh" 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec && -f $u11/state/exe-proton/umu-installed ]] && grep -Fxq "omarchy-tool: A polkit agent is missing: install and start hyprpolkitagent" "$work/arch-err"'
+  ': >"$ARCH_AUTH_LOG"; ! arch_run env LC_ALL=C.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec bash "$u11/state/exe-proton/cleanup.sh" 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec && -f $u11/state/exe-proton/umu-installed ]] && grep -Fxq "gfa-tool: A polkit agent is missing: install and start hyprpolkitagent" "$work/arch-err"'
 rm -f "$work/arch-bin/pkexec" "$work/arch-bin/systemctl"
 
 arch_guard_check() {
@@ -201,7 +207,7 @@ check "package uninstall keeps shared configuration when a plugin remains" \
 mkdir -p "$work/linked-home"
 ln -s -- "$coexist" "$work/linked-home/.config"
 check "platform: a plugin under a linked ~/.config is detected through either config path" \
-  'arch_run env -u XDG_CONFIG_HOME HOME="$work/linked-home" "$remaining/bin/omarchy-tool" status | jq -e '\''.platform.install == "plugin"'\'' >/dev/null && arch_run env XDG_CONFIG_HOME="$work/linked-home/.config" "$remaining/bin/omarchy-tool" status | jq -e '\''.platform.install == "plugin"'\'' >/dev/null'
+  'arch_run env -u XDG_CONFIG_HOME HOME="$work/linked-home" "$remaining/bin/gfa-tool" status | jq -e '\''.platform.install == "plugin"'\'' >/dev/null && arch_run env XDG_CONFIG_HOME="$work/linked-home/.config" "$remaining/bin/omarchy-tool" status | jq -e '\''.platform.install == "plugin"'\'' >/dev/null'
 printf '%s\n' '{"plugins":[{"id":"omarchy-tool"},{"id":"io.github.gsus67.omarchy-tool"}],"bar":{"layout":{"left":[{"id":"omarchy-tool"}]}}}' >"$work/arch/shell.json"
 check "plugin removal accepts a trailing slash and removes the legacy id only" \
   'arch_run env -u OMARCHY_TOOL_PLUGINS_DIR XDG_CONFIG_HOME="$coexist" bash "$work/arch/state/uninstall.sh" "$coexist/omarchy/plugins/omarchy-tool/" && jq -e '\''.plugins == [{id:"io.github.gsus67.omarchy-tool"}] and .bar.layout.left == []'\'' "$work/arch/shell.json" >/dev/null'
@@ -209,6 +215,7 @@ mkdir -p "$work/arch/config" "$work/arch/apps"
 printf "%s\n" '{"modules":{"usb-windows":{"enabled":true}}}' >"$work/arch/config/config.json"
 printf "%s\n" '{"plugins":[{"id":"io.github.gsus67.omarchy-tool"},{"id":"other"}],"bar":{"layout":{"left":[{"id":"io.github.gsus67.omarchy-tool"}]}}}' >"$work/arch/shell.json"
 arch_run "$pkgtool" install
+printf "%s\n" '[Desktop Entry]' "Exec=\"$work/gone-plugin/bin/gfa-tool-app\"" >"$work/arch/apps/gfa-tool.desktop"
 printf "%s\n" '[Desktop Entry]' "Exec=\"$work/gone-plugin/bin/omarchy-tool-app\"" >"$work/arch/apps/omarchy-tool.desktop"
 check "plugin removal with package re-points the USB shortcut and drops stale app and shell references" \
-  'arch_run env OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_COMPOSE="$work/compose-original" OMARCHY_TOOL_PACKAGE_DIR="$pkgtree" bash "$work/arch/state/uninstall.sh" "$work/gone-plugin" && [[ -f $work/arch/config/config.json && ! -e $work/arch/apps/omarchy-tool.desktop ]] && grep -qF /bin/omarchy-tool "$work/arch/hypr/omarchy-tool.lua" && ! grep -qF gone-plugin "$work/arch/hypr/omarchy-tool.lua" && jq -e ".plugins == [{id:\"other\"}] and .bar.layout.left == []" "$work/arch/shell.json" >/dev/null'
+  'arch_run env OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_COMPOSE="$work/compose-original" OMARCHY_TOOL_PACKAGE_DIR="$pkgtree" bash "$work/arch/state/uninstall.sh" "$work/gone-plugin" && [[ -f $work/arch/config/config.json && ! -e $work/arch/apps/gfa-tool.desktop && ! -e $work/arch/apps/omarchy-tool.desktop && ! -e $work/arch/hypr/omarchy-tool.lua ]] && grep -qF "/bin/gfa-tool usb-windows" "$work/arch/hypr/gfa-tool.lua" && ! grep -qF gone-plugin "$work/arch/hypr/gfa-tool.lua" && jq -e ".plugins == [{id:\"other\"}] and .bar.layout.left == []" "$work/arch/shell.json" >/dev/null'

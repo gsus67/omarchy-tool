@@ -1,13 +1,15 @@
 #!/bin/bash
-# Lays out the system package of omarchy-tool under <destdir> for build.sh
+# Lays out the system package of GFA Tool under <destdir> for build.sh
 # to archive and PKGBUILD's package() to unpack.
 #
 #   stage.sh <destdir> <checkout>
 #
-#   usr/share/omarchy-tool/            what runs (no tests, CI, docs, packaging)
-#   usr/bin/omarchy-tool{,-app}        links into it; both resolve their tree
+#   usr/share/omarchy-tool/            what runs (no tests, CI, docs, packaging);
+#                                      the system paths keep the old name
+#   usr/bin/gfa-tool{,-app}            links into it; both resolve their tree
 #                                      through readlink -f, so TOOL_DIR stays
-#   usr/share/applications/omarchy-tool.desktop
+#   usr/bin/omarchy-tool{,-app}        the old names, aliases until v0.1.0
+#   usr/share/applications/gfa-tool.desktop
 #   usr/share/licenses/omarchy-tool/LICENSE
 set -euo pipefail
 
@@ -17,8 +19,8 @@ if (($# != 2)); then
 fi
 dest=$1
 src=$2
-[[ -f $src/manifest.json && -f $src/bin/omarchy-tool ]] || {
-  printf 'stage.sh: %s is not an omarchy-tool tree\n' "$src" >&2
+[[ -f $src/manifest.json && -f $src/bin/gfa-tool ]] || {
+  printf 'stage.sh: %s is not a gfa-tool tree\n' "$src" >&2
   exit 1
 }
 
@@ -39,11 +41,12 @@ done
 # Normalize the source modes while preserving executable files.
 chmod -R u=rwX,go=rX -- "$share"
 
-ln -sfn -- ../share/omarchy-tool/bin/omarchy-tool "$dest/usr/bin/omarchy-tool"
-ln -sfn -- ../share/omarchy-tool/bin/omarchy-tool-app "$dest/usr/bin/omarchy-tool-app"
-install -Dm0644 -- "$src/packaging/omarchy-tool.desktop" "$dest/usr/share/applications/omarchy-tool.desktop"
+for name in gfa-tool gfa-tool-app omarchy-tool omarchy-tool-app; do
+  ln -sfn -- "../share/omarchy-tool/bin/$name" "$dest/usr/bin/$name"
+done
+install -Dm0644 -- "$src/packaging/gfa-tool.desktop" "$dest/usr/share/applications/gfa-tool.desktop"
 install -Dm0644 -- "$src/LICENSE" "$dest/usr/share/licenses/omarchy-tool/LICENSE"
 units="$dest/usr/lib/systemd/user"
-install -Dm0644 -- "$src/packaging/omarchy-tool-session.service" "$units/omarchy-tool-session.service"
+install -Dm0644 -- "$src/packaging/gfa-tool-session.service" "$units/gfa-tool-session.service"
 mkdir -p -- "$units/graphical-session.target.wants"
-ln -sfn -- ../omarchy-tool-session.service "$units/graphical-session.target.wants/omarchy-tool-session.service"
+ln -sfn -- ../gfa-tool-session.service "$units/graphical-session.target.wants/gfa-tool-session.service"

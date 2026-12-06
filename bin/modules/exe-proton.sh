@@ -185,7 +185,7 @@ exe_proton_saves_folder() {
   fi
 }
 
-# Runs once per shell start, from `omarchy-tool apply`. It finishes here, so
+# Runs once per shell start, from `gfa-tool apply`. It finishes here, so
 # nothing stays in the background, and it never blocks the rest of the start.
 exe_proton_startup() {
   local output

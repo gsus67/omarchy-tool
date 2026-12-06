@@ -26,7 +26,7 @@ export OMARCHY_TOOL_PRIV="$repo/tests/fixtures/fake-system-priv"
 export PATH="$work/bin:$PATH"
 mkdir -p -- "$HOME" "$XDG_RUNTIME_DIR" "$OMARCHY_TOOL_STATE_DIR" "$work/bin" "$work/plugin"
 cp -a -- "$repo"/{bin,i18n,manifest.json} "$work/plugin/"
-tool="$work/plugin/bin/omarchy-tool"
+tool="$work/plugin/bin/gfa-tool"
 log=$OMARCHY_TOOL_TEST_PRIV_LOG
 sys=$OMARCHY_TOOL_SYSTEM_DIR
 state=$OMARCHY_TOOL_STATE_DIR
@@ -209,7 +209,7 @@ echo 'ok: e. writable system paths and symlinked helpers are refused'
 
 # f: a package is only trusted when the whole staged path is protected.
 bash "$repo/packaging/stage.sh" "$work/package" "$repo"
-package="$OMARCHY_TOOL_TEST_PACKAGE/bin/omarchy-tool"
+package="$OMARCHY_TOOL_TEST_PACKAGE/bin/gfa-tool"
 chmod g+w -- "$work/package/usr"
 before=$(wc -l <"$log")
 if "$package" web-devices enable 2>"$work/error"; then exit 1; fi

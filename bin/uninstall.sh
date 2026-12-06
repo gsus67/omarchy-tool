@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# Removes every trace omarchy-tool leaves outside its plugin folder. `omarchy
-# plugin remove` never runs plugin code, so `omarchy-tool apply` copies this
+# Removes every trace gfa-tool leaves outside its plugin folder. `omarchy
+# plugin remove` never runs plugin code, so `gfa-tool apply` copies this
 # script to $STATE_DIR; the service calls it once its plugin folder is gone.
 # With --from-tree the CLI identifies the installation being removed.
 
@@ -18,14 +18,21 @@ fi
 
 data_home=${XDG_DATA_HOME:-$HOME/.local/share}
 config_home=${XDG_CONFIG_HOME:-$HOME/.config}
-state_dir="${OMARCHY_TOOL_STATE_DIR:-$data_home/omarchy-tool}"
-config_dir="${OMARCHY_TOOL_CONFIG_DIR:-$config_home/omarchy-tool}"
+helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# Folders still under the name used up to v0.0.49 move first.
+if [[ -f $helper_dir/user-dirs.sh ]]; then
+  # shellcheck source=/dev/null
+  source "$helper_dir/user-dirs.sh"
+  user_dirs_migrate
+fi
+state_dir="${OMARCHY_TOOL_STATE_DIR:-$data_home/gfa-tool}"
+config_dir="${OMARCHY_TOOL_CONFIG_DIR:-$config_home/gfa-tool}"
 desktop="${OMARCHY_TOOL_APPLICATIONS_DIR:-$data_home/applications}/windows-vm.desktop"
-app_desktop="${OMARCHY_TOOL_APPLICATIONS_DIR:-$data_home/applications}/omarchy-tool.desktop"
+app_desktop="${OMARCHY_TOOL_APPLICATIONS_DIR:-$data_home/applications}/gfa-tool.desktop"
+old_app_desktop="${app_desktop%/*}/omarchy-tool.desktop"
 vm_desktop="${app_desktop%/*}/omarchy-tool-windows.desktop"
 menu="${OMARCHY_TOOL_MENU_FILE:-$config_home/omarchy/extensions/omarchy-menu.jsonc}"
 shell_json="${OMARCHY_TOOL_SHELL_JSON:-$config_home/omarchy/shell.json}"
-helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
 source "$helper_dir/i18n.sh"
 # shellcheck source=/dev/null
@@ -83,7 +90,10 @@ if [[ -n $remaining_plugin || ( -f $package_dir/manifest.json && $package_dir !=
     shell_app_entry "$shell_json" remove "$removed_id" || exit 1
   fi
   survivor=${remaining_plugin:-$package_dir}
-  if [[ -x $survivor/bin/omarchy-tool-app ]]; then
+  # Installations before v0.0.50 only have the old names.
+  if [[ -x $survivor/bin/gfa-tool-app ]]; then
+    "$survivor/bin/gfa-tool" integrations 8>&- || exit 1
+  elif [[ -x $survivor/bin/omarchy-tool-app ]]; then
     "$survivor/bin/omarchy-tool" integrations 8>&- || exit 1
   fi
   exit 0
@@ -179,26 +189,18 @@ if [[ -f $desktop ]] && grep '^Exec=' "$desktop" | grep -qF -- "$state_dir/windo
     mv -f -- "$tmp" "$desktop"
 fi
 
-# Keyboard shortcuts: our Lua file and the guarded line that loads it.
+# Window rule and keyboard shortcuts: our Lua file and the guarded line that
+# loads it, under the current name and the one used up to v0.0.49.
 hypr_dir="${OMARCHY_TOOL_HYPR_DIR:-$config_home/hypr}"
-rm -f -- "$hypr_dir/omarchy-tool.lua"
-mark="-- Added by omarchy-tool: keyboard shortcuts of its features, loaded only while they exist."
-if [[ -f $hypr_dir/hyprland.lua ]] && grep -qF -- "$mark" "$hypr_dir/hyprland.lua"; then
-  tmp=$(mktemp "$hypr_dir/hyprland.lua.XXXXXX") &&
-    awk -v mark="$mark" '
-      $0 == mark { skip = 1; next }
-      skip && /omarchy-tool\.lua/ { skip = 0; next }
-      { skip = 0; lines[++n] = $0 }
-      END {
-        while (n > 0 && lines[n] == "") n--
-        for (i = 1; i <= n; i++) print lines[i]
-      }
-    ' "$hypr_dir/hyprland.lua" >"$tmp" &&
-    mv -f -- "$tmp" "$hypr_dir/hyprland.lua"
+rm -f -- "$hypr_dir/gfa-tool.lua" "$hypr_dir/omarchy-tool.lua"
+mark="-- Added by gfa-tool: its window rule and keyboard shortcuts, loaded only while they exist."
+if [[ -f $hypr_dir/hyprland.lua ]] && grep -qF -e "$mark" -e "$HYPR_OLD_LOADER_MARK" -- "$hypr_dir/hyprland.lua"; then
+  hypr_loader_remove "$hypr_dir/hyprland.lua" "$mark" gfa-tool.lua &&
+    hypr_loader_remove "$hypr_dir/hyprland.lua" "$HYPR_OLD_LOADER_MARK" omarchy-tool.lua
   [[ -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && hyprctl reload >/dev/null 2>&1 || true
 fi
 
-# Our Omarchy menu row (written by `omarchy-tool apply`, tagged by its id).
+# Our Omarchy menu row (written by older `omarchy-tool apply`, tagged by its id).
 if [[ -f $menu ]]; then
   sed -i '/^  "omarchy-tool": {.*omarchy-shell omarchy-tool toggle/d' "$menu"
   # Setup › Network › IP and per-adapter DNS rows; the network keeps its settings.
@@ -207,7 +209,16 @@ fi
 
 # The application entry and any pre-app service/widget references.
 rm -f -- "$app_desktop"
+# The entry under the old name, only when it runs our old launcher.
+if [[ -f $old_app_desktop ]] && grep '^Exec=' "$old_app_desktop" | grep -qF -- '/bin/omarchy-tool-app'; then
+  rm -f -- "$old_app_desktop"
+fi
 shell_app_entry "$shell_json" remove "$plugin_id" || exit 1
 shell_app_entry "$shell_json" remove omarchy-tool || exit 1
 
-rm -rf -- "$state_dir" "$config_dir"
+rm -rf -- "$state_dir" "$config_dir" || exit 1
+# The links the move to gfa-tool left under the old name.
+for old_link in "$data_home/omarchy-tool" "$config_home/omarchy-tool"; do
+  [[ -L $old_link && $(readlink -- "$old_link") == gfa-tool ]] && rm -f -- "$old_link"
+done
+exit 0

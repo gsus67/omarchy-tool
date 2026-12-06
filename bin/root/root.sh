@@ -8,7 +8,7 @@ if ((EUID == 0)); then
 fi
 
 root_fail() {
-  printf 'omarchy-tool: %s\n' "$1" >&2
+  printf 'gfa-tool: %s\n' "$1" >&2
   exit 1
 }
 
@@ -103,7 +103,7 @@ if [[ ${1:-} == --source-sha256 ]]; then
     root_localized_fail 'Los ayudantes protegidos cambiaron. Vuelve a intentar la operación.'
   fi
   if ! (cd -- "$sys" && tail -n +2 -- SOURCE | /usr/bin/sha256sum --check --strict --status); then
-    root_localized_fail 'Los ayudantes cambiaron sin cambiar de versión. Para reinstalarlos manualmente, ejecuta omarchy-tool system-helpers reinstall.'
+    root_localized_fail 'Los ayudantes cambiaron sin cambiar de versión. Para reinstalarlos manualmente, ejecuta gfa-tool system-helpers reinstall.'
   fi
   shift 2
 fi

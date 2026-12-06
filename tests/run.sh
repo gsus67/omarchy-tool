@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Backend tests for omarchy-tool. Runs against a throwaway config, state,
+# Backend tests for gfa-tool. Runs against a throwaway config, state,
 # applications dir, menu and VM compose, so it never touches the real system.
 # All privileged helpers run unprivileged against this scratch tree.
 #
@@ -11,7 +11,7 @@ unset LC_ALL LC_MESSAGES
 export LANG=es
 
 repo=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-tool="$repo/bin/omarchy-tool"
+tool="$repo/bin/gfa-tool"
 work=$(mktemp -d "${OMARCHY_TOOL_TEST_PARENT:-/tmp}/omarchy-tool-test.XXXXXX") || exit 1
 trap 'rm -rf -- "$work"' EXIT
 # shellcheck source=tests/command-guards.sh
@@ -28,7 +28,7 @@ mkdir -m 700 "$XDG_RUNTIME_DIR"
 export OMARCHY_TOOL_CONFIG_DIR="$work/config"
 export OMARCHY_TOOL_STATE_DIR="$work/my state"
 export OMARCHY_TOOL_APPLICATIONS_DIR="$work/applications"
-app_entry="$OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool.desktop"
+app_entry="$OMARCHY_TOOL_APPLICATIONS_DIR/gfa-tool.desktop"
 export OMARCHY_TOOL_MENU_FILE="$work/omarchy-menu.jsonc"
 export OMARCHY_TOOL_COMPOSE="$work/docker-compose.yml"
 fake_system_priv="$repo/tests/fixtures/fake-system-priv"
@@ -68,7 +68,7 @@ export OMARCHY_TOOL_SHELL_JSON="$work/shell.json"
 # Fake `omarchy plugin list|enable|disable`: the plugin list lives in a JSON
 # file; enable/disable flip it and log their arguments.
 printf '%s\n' '[{"id":"omarchy.clock","name":"Clock","kinds":["bar-widget"],"enabled":true,"firstParty":true},
-{"id":"io.github.gsus67.omarchy-tool","name":"Omarchy Tool","kinds":["bar-widget"],"enabled":true,"firstParty":false},
+{"id":"io.github.gsus67.omarchy-tool","name":"GFA Tool","kinds":["bar-widget"],"enabled":true,"firstParty":false},
 {"id":"acme.weather","name":"Weather","kinds":["bar-widget"],"enabled":true,"firstParty":false},
 {"id":"acme.dock","name":"Dock","kinds":["panel"],"enabled":false,"firstParty":false},
 {"id":"acme.bar","name":"Acme Bar","kinds":["bar"],"enabled":false,"firstParty":false}]' >"$work/plugins.json"
@@ -321,7 +321,7 @@ bash "$OMARCHY_TOOL_STATE_DIR/uninstall.sh" "$work/missing-plugin"
 check "uninstall restores the compose" 'cmp -s "$compose" "$work/compose-original"'
 check "uninstall removes state and config" '[[ ! -e $OMARCHY_TOOL_STATE_DIR && ! -e $OMARCHY_TOOL_CONFIG_DIR ]]'
 check "uninstall removes the Windows folder" '[[ ! -e $winfolder ]]'
-check "uninstall removes the shortcut" '[[ ! -e $OMARCHY_TOOL_HYPR_DIR/omarchy-tool.lua ]] && cmp -s "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua" "$work/hyprland-original"'
+check "uninstall removes the window rule and the shortcut" '[[ ! -e $OMARCHY_TOOL_HYPR_DIR/gfa-tool.lua && ! -e $OMARCHY_TOOL_HYPR_DIR/omarchy-tool.lua ]] && cmp -s "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua" "$work/hyprland-original"'
 check "uninstall leaves the menu as it was" 'cmp -s "$OMARCHY_TOOL_MENU_FILE" "$work/menu-original"'
 check "uninstall removes the app entry and every old widget placement" \
   '[[ ! -e $app_entry && $(jq "[.bar.layout[][]? | select(.id == \"io.github.gsus67.omarchy-tool\")] | length" "$OMARCHY_TOOL_SHELL_JSON") == 0 && $(jq "[.plugins[]? | select(.id == \"io.github.gsus67.omarchy-tool\")] | length" "$OMARCHY_TOOL_SHELL_JSON") == 0 ]]'
@@ -389,9 +389,9 @@ check "VM started before preparing is not ready" '[[ $(OMARCHY_TOOL_VM_PID=4242 
 check "live helper refuses bad ids" '! bash "$repo/bin/usb-live.sh" attach "093a:822a;x" 2>/dev/null'
 
 # SUPER+ALT+U / "Devolver periféricos a Linux": everything back, switches off.
-keys="$OMARCHY_TOOL_HYPR_DIR/omarchy-tool.lua"
+keys="$OMARCHY_TOOL_HYPR_DIR/gfa-tool.lua"
 check "the shortcut exists while the feature is on" 'grep -q "^o.bind(\"SUPER + ALT + U\", \"Devolver periféricos a Linux\", .*usb-windows move linux --all\", { dont_inhibit = true })$" "$keys"'
-check "hyprland.lua loads it once" '"$tool" apply && [[ $(grep -c "omarchy-tool.lua" "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua") == 1 ]]'
+check "hyprland.lua loads it once" '"$tool" apply && [[ $(grep -c "gfa-tool.lua" "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua") == 1 ]]'
 OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=true "$tool" usb-windows add 1b1c:2b0d
 check "--all gives every device back in one call" '[[ $(OMARCHY_TOOL_VM_PID=4242 OMARCHY_TOOL_PRIV=echo PATH="$fake_bin2:$PATH" "$tool" usb-windows move linux --all) == *"root.sh usb-live detach 093a:822a 1b1c:2b0d" ]] && grep -q "Periféricos devueltos a Linux" "$work/notify2.log"'
 check "--all switches those devices off" '[[ $(wu ".devices | length") == 0 && $(OMARCHY_TOOL_VM_PID=4242 wu ".inWindows | length") == 0 ]]'
@@ -424,7 +424,7 @@ check "status says whether the remote window is open" '[[ $(OMARCHY_TOOL_RDP_OPE
 check "fifth usb device is refused" '"$tool" usb-windows add aaaa:0001 && "$tool" usb-windows add aaaa:0002 && "$tool" usb-windows add aaaa:0003 && "$tool" usb-windows add aaaa:0004 && ! "$tool" usb-windows add aaaa:0005 2>/dev/null'
 "$tool" usb-windows disable
 unset OMARCHY_TOOL_VM_STARTED
-check "disable removes the shortcut" '[[ ! -e $keys ]] && cmp -s "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua" "$work/hyprland-original"'
+check "disable removes the shortcut and keeps the window rule" '! grep -q "SUPER + ALT + U" "$keys" && grep -q "title = \"^GFA Tool\$\" }, float = true, size = { 560, 720 }" "$keys" && [[ $(grep -c "gfa-tool.lua" "$OMARCHY_TOOL_HYPR_DIR/hyprland.lua") == 1 ]]'
 check "disable removes the Periféricos folder" '[[ ! -e $usbfolder ]]'
 check "all off restores the compose" 'cmp -s "$compose" "$work/compose-original" && [[ ! -e $OMARCHY_TOOL_STATE_DIR/compose.applied ]]'
 check "editor refuses bad usb ids" '! bash "$repo/bin/compose-edit.sh" --usb "1b1c:2b0d,x" 2>/dev/null && cmp -s "$compose" "$work/compose-original"'
@@ -656,7 +656,7 @@ mkdir -p "$fake_bin"
 xdg="$work/xdg"
 upstream="$work/update-source"
 git init -q --template= --initial-branch=main "$upstream" &&
-  git -C "$upstream" config user.name 'Omarchy Tool tests' &&
+  git -C "$upstream" config user.name 'GFA Tool tests' &&
   git -C "$upstream" config user.email 'tests@example.invalid' &&
   git -C "$upstream" config commit.gpgSign false &&
   cp -a -- "$repo"/{bin,i18n} "$upstream/" &&
@@ -667,7 +667,7 @@ git init -q --template= --initial-branch=main "$upstream" &&
 printf '#!/bin/bash\necho called >>"%s/updater.log"\ngit -C "%s" merge -q --ff-only "@{upstream}"\n' "$work" "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" >"$fake_bin/omarchy-plugin-update"
 printf '#!/bin/bash\necho "$@" >>"%s/notify.log"\n' "$work" >"$fake_bin/omarchy-notification-send"
 chmod +x "$fake_bin/omarchy-plugin-update" "$fake_bin/omarchy-notification-send"
-installed="$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/omarchy-tool"
+installed="$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool/bin/gfa-tool"
 XDG_CONFIG_HOME="$xdg" XDG_RUNTIME_DIR="$work" PATH="$fake_bin:$PATH" "$installed" self-update
 check "self-update does nothing when up to date" '[[ ! -e $work/updater.log ]]'
 jq '.version = "1.2.4"' "$repo/manifest.json" >"$upstream/manifest.json" &&
@@ -677,9 +677,9 @@ jq '.version = "1.2.4"' "$repo/manifest.json" >"$upstream/manifest.json" &&
 newer=$(git -C "$upstream" rev-parse HEAD) || exit 1
 XDG_CONFIG_HOME="$xdg" XDG_RUNTIME_DIR="$work" PATH="$fake_bin:$PATH" "$installed" self-update
 check "self-update pulls a newer version" '[[ $(git -C "$xdg/omarchy/plugins/io.github.gsus67.omarchy-tool" rev-parse HEAD) == "$newer" ]]'
-check "self-update notifies" 'grep -q "Omarchy Tool actualizado.*1\.2\.4" "$work/notify.log"'
+check "self-update notifies" 'grep -q "GFA Tool actualizado.*1\.2\.4" "$work/notify.log"'
 
-# plugins: lists installed third-party plugins except Omarchy Tool, and turns
+# plugins: lists installed third-party plugins except GFA Tool, and turns
 # them on/off through `omarchy plugin`, keeping a widget's place in the bar.
 pl() { "$tool" status | jq -r ".modules.plugins$1"; }
 check "plugins: built-ins and itself are not listed" '[[ $(pl " | [.plugins[].id] | join(\",\")") == "acme.bar,acme.dock,acme.weather" ]]'

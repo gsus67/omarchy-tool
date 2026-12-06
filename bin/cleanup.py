@@ -377,7 +377,13 @@ def clean_temp(now=None):
 
 def marked_names():
     """Folders the user marked; a config that isn't what it should be means none."""
-    directory = os.environ.get("OMARCHY_TOOL_CONFIG_DIR") or Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "omarchy-tool"
+    directory = os.environ.get("OMARCHY_TOOL_CONFIG_DIR")
+    if not directory:
+        # Until gfa-tool first runs and moves it, the folder keeps its old name.
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        directory = base / "gfa-tool"
+        if not directory.is_dir() and (base / "omarchy-tool").is_dir():
+            directory = base / "omarchy-tool"
     try:
         marked = json.loads((Path(directory) / "config.json").read_text())["modules"]["cleanup"]["cacheMarked"]
     except (OSError, ValueError, KeyError, TypeError):

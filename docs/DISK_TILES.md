@@ -109,8 +109,9 @@ owned bytecode, a deleted checkout and failed privileged uninstall steps.
 They also verify progress/completion/error notifications, stale runtime markers,
 profile separation and the panel's actual JavaScript completion/queue logic.
 
-For nonvisual session diagnostics, `omarchy-shell omarchy-tool operation` reports
-the action and runtime state. `omarchy-shell omarchy-tool setEnabled disk-tiles true`
+For nonvisual session diagnostics, with the window running,
+`quickshell ipc -p <tool dir> call gfa-tool operation` reports the action and
+runtime state. `quickshell ipc -p <tool dir> call gfa-tool setEnabled disk-tiles true`
 runs the same guarded panel action as its switch (false disables it).
 
 ### Preview-test incident, 2026-10-27

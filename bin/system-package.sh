@@ -15,7 +15,7 @@ system_package_remove() {
     if ((status == 1)) &&
       grep -qxF 'error: failed to prepare transaction (could not satisfy dependencies)' <<<"$output" &&
       grep -qF -- ":: removing $package breaks dependency " <<<"$output"; then
-      printf 'omarchy-tool: %s\n' "$(tool_text 'Keeping %1 because another package depends on it.' "$package")" >&2
+      printf 'gfa-tool: %s\n' "$(tool_text 'Keeping %1 because another package depends on it.' "$package")" >&2
       return 0
     fi
   else

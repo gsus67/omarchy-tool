@@ -4,7 +4,7 @@
 # Turns installed Omarchy plugins on and off from the panel, through Omarchy's
 # own `omarchy plugin enable|disable`. The list comes from `omarchy plugin
 # list`, so any plugin added later shows up by itself. Built-in plugins and
-# Omarchy Tool itself are left out. A full bar (kind "bar") has no off state
+# GFA Tool itself are left out. A full bar (kind "bar") has no off state
 # in Omarchy, only `omarchy bar use` to pick another, so it is listed without
 # a switch.
 #
@@ -63,7 +63,7 @@ plugins_status() {
 # on <plugin-id>
 plugins_on() {
   local id=${1:-} placement section index args=()
-  [[ -n $id ]] || fail "usage: omarchy-tool plugins on <plugin-id>"
+  [[ -n $id ]] || fail "usage: gfa-tool plugins on <plugin-id>"
   plugins_known "$id" || fail "$(tool_text 'plugin desconocido: %1' "$id")"
   plugins_toggleable "$id" || fail "$(tool_text '%1 no se puede activar o desactivar' "$id")"
   placement=$(config_get -c '.modules.plugins.placements[$id] // empty' --arg id "$id")
@@ -80,7 +80,7 @@ plugins_on() {
 # off <plugin-id>
 plugins_off() {
   local id=${1:-} placement
-  [[ -n $id ]] || fail "usage: omarchy-tool plugins off <plugin-id>"
+  [[ -n $id ]] || fail "usage: gfa-tool plugins off <plugin-id>"
   plugins_known "$id" || fail "$(tool_text 'plugin desconocido: %1' "$id")"
   plugins_toggleable "$id" || fail "$(tool_text '%1 no se puede activar o desactivar' "$id")"
   placement=$(plugins_placement "$id")

@@ -1,0 +1,613 @@
+#!/bin/bash
+
+# gfa-tool: backend of GFA Tool (omarchy-tool until v0.0.50; still an alias).
+#
+# Every feature is a module in bin/modules/<name>.sh. A module defines
+# functions named <name>_<action> (dashes become underscores), plus optional
+# <name>_status (JSON for the panel) and <name>_apply (sync side effects with
+# the saved config). The panel only talks to this command.
+#
+# Usage:
+#   gfa-tool status                 JSON state of every module
+#   gfa-tool apply                  Re-apply every module's config
+#   gfa-tool session                Apply at login and watch the Windows VM
+#   gfa-tool uninstall              Remove every trace outside the plugin
+#   gfa-tool self-update            Update from GitHub if a newer version exists
+#   gfa-tool modules                List module names
+#   gfa-tool <module> <action> ...  Run a module action
+
+set -euo pipefail
+((EUID != 0)) || { printf 'Run gfa-tool as your desktop user.\n' >&2; exit 1; }
+
+TOOL_DIR=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
+source "$TOOL_DIR/bin/i18n.sh"
+source "$TOOL_DIR/bin/platform.sh"
+source "$TOOL_DIR/bin/shell-integration.sh"
+source "$TOOL_DIR/bin/privileged.sh"
+source "$TOOL_DIR/bin/system-trust.sh"
+source "$TOOL_DIR/bin/system-helpers.sh"
+source "$TOOL_DIR/bin/share-paths.sh"
+source "$TOOL_DIR/bin/windows-vm-paths.sh"
+source "$TOOL_DIR/bin/user-dirs.sh"
+TOOL_VERSION=$(jq -r '.version // "0.0.0"' "$TOOL_DIR/manifest.json" 2>/dev/null || echo "0.0.0")
+user_dirs_migrate
+CONFIG_DIR="${OMARCHY_TOOL_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/gfa-tool}"
+CONFIG_FILE="$CONFIG_DIR/config.json"
+STATE_DIR="${OMARCHY_TOOL_STATE_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/gfa-tool}"
+APPLICATIONS_DIR="${OMARCHY_TOOL_APPLICATIONS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}"
+APP_ENTRY="$APPLICATIONS_DIR/gfa-tool.desktop"
+# The entry checkouts and plugins wrote before v0.0.50.
+OLD_APP_ENTRY="$APPLICATIONS_DIR/omarchy-tool.desktop"
+SHELL_JSON="${OMARCHY_TOOL_SHELL_JSON:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/shell.json}"
+windows_vm_paths
+COMPOSE_FILE=$(windows_compose_path) || COMPOSE_FILE=""
+if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]] && ! windows_vm_exists "$COMPOSE_FILE" && platform_omarchy; then
+  COMPOSE_FILE=$OMARCHY_COMPOSE
+fi
+HYPR_DIR="${OMARCHY_TOOL_HYPR_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}"
+MENU_FILE="${OMARCHY_TOOL_MENU_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/omarchy/extensions/omarchy-menu.jsonc}"
+export TOOL_DIR CONFIG_DIR CONFIG_FILE STATE_DIR
+
+fail() {
+  OPERATION_ERROR=$(tool_text "${PRIVILEGED_ERROR:-$*}")
+  printf 'gfa-tool: %s\n' "$OPERATION_ERROR" >&2
+  exit 1
+}
+
+# Explicit switches give feedback even if the panel closes during a password
+# prompt. Startup apply and automatic background work remain quiet.
+operation_notice() {
+  tool_notify "$1" "GFA Tool" "$2"
+}
+
+operation_title() {
+  case $1 in
+    disk-tiles) tool_text 'Discos en mosaicos' ;;
+    exe-icons) tool_text 'Iconos de .exe' ;;
+    exe-proton) tool_text 'Abrir .exe con Proton' ;;
+    proton-saves) tool_text 'Copias de Proton' ;;
+    windows-disks) tool_text 'Discos en Windows' ;;
+    usb-windows) tool_text 'Periféricos en Windows' ;;
+    web-devices) tool_text 'Periféricos en navegador' ;;
+    plugins) tool_text 'Plugins' ;;
+  esac
+}
+
+operation_done() {
+  local code=$1 message runtime
+  trap - EXIT
+  if ((code != 0)); then
+    message=$(tool_text 'No se pudo completar %1. %2' "$OPERATION_TITLE" "${OPERATION_ERROR:-$(tool_text 'Abre Tool para consultar el error.')}")
+    operation_notice critical "$message"
+  else
+    if [[ $OPERATION_MODULE == plugins ]]; then
+      message=$(tool_text 'Estado del plugin actualizado.')
+    elif [[ $OPERATION_MODULE == proton-saves ]]; then
+      if [[ $OPERATION_ACTION == disable || $OPERATION_ACTION == off ]]; then
+        message=$(tool_text 'Copia automática desactivada.')
+      else
+        message=$(tool_text 'Copia automática activada.')
+      fi
+    elif [[ $OPERATION_ACTION == disable || $OPERATION_ACTION == off ]]; then
+      message=$(tool_text '%1 desactivado. Limpieza terminada.' "$OPERATION_TITLE")
+    elif [[ $OPERATION_MODULE == disk-tiles ]]; then
+      runtime=$(disk_tiles_status)
+      if [[ $(jq -r '.ready' <<<"$runtime") == true ]]; then
+        message=$(tool_text 'Discos en mosaicos listo para usar.')
+      elif [[ $(jq -r '.restartRequired' <<<"$runtime") == true ]]; then
+        message=$(tool_text 'Instalación terminada. Cierra todas las ventanas de Archivos, espera unos segundos y vuelve a abrirlo para cargar Este equipo.')
+      else
+        message=$(tool_text 'Instalación terminada. Abre Archivos para ver Este equipo.')
+      fi
+    elif [[ $OPERATION_MODULE == exe-proton ]]; then
+      message=$(tool_text 'Proton activado. Si necesita descargar GE-Proton, recibirás otro aviso cuando esté listo.')
+    else
+      message=$(tool_text '%1 activado. Cambio aplicado.' "$OPERATION_TITLE")
+    fi
+    operation_notice normal "$message"
+  fi
+  return "$code"
+}
+
+# --- config helpers ----------------------------------------------------------
+
+config_read() {
+  if [[ -s $CONFIG_FILE ]] && jq -e 'type == "object"' "$CONFIG_FILE" >/dev/null 2>&1; then
+    cat "$CONFIG_FILE"
+  else
+    echo '{}'
+  fi
+}
+
+# config_get <jq filter> [jq args...]
+config_get() {
+  local filter=$1
+  shift
+  config_read | jq "$@" "$filter"
+}
+
+# config_update <jq filter> [jq args...] -- writes atomically.
+config_update() {
+  local filter=$1 tmp
+  shift
+  mkdir -p -- "$CONFIG_DIR"
+  tmp=$(mktemp "$CONFIG_DIR/.config.json.XXXXXX")
+  if ! config_read | jq "$@" "$filter" >"$tmp"; then
+    rm -f -- "$tmp"
+    fail "$(tool_text 'could not update %1' "$CONFIG_FILE")"
+  fi
+  mv -f -- "$tmp" "$CONFIG_FILE"
+}
+
+# --- Windows VM compose --------------------------------------------------------
+#
+# Several modules add to Omarchy's root-owned Windows VM compose (shared disks,
+# USB devices). bin/compose-edit.sh writes all of it in one pkexec call, so
+# modules never undo each other or ask for the password twice. A module offers
+# <module>_compose_args (one "--share X" / "--usb Y" pair per line).
+#
+# $STATE_DIR/compose.applied keeps the compose mtime after our write and the
+# args written, so nothing is rewritten (and no password asked) while both
+# match, and a compose Omarchy regenerated (Windows reinstalled) gets ours back.
+
+compose_record() {
+  echo "$STATE_DIR/compose.applied"
+}
+
+compose_mtime() {
+  stat -c %Y -- "$COMPOSE_FILE" 2>/dev/null || echo 0
+}
+
+compose_desired() {
+  local name fn
+  for name in $(module_names); do
+    fn=$(module_fn "$name" compose_args)
+    has_fn "$fn" && "$fn"
+  done
+  return 0
+}
+
+# Args currently in the compose, or nothing if it changed behind our back.
+compose_applied() {
+  local record
+  record=$(compose_record)
+  [[ -f $record && $(head -n1 "$record") == "$(compose_mtime)" ]] || return 0
+  tail -n +2 "$record"
+}
+
+# compose_in_sync [--share|--usb]: whether that part (or all) is applied.
+compose_in_sync() {
+  local kind=${1:-} desired applied
+  desired=$(compose_desired)
+  if [[ -z $kind && -z $desired ]]; then
+    [[ ! -e $(compose_record) ]]
+    return
+  fi
+  applied=$(compose_applied)
+  if [[ -n $kind ]]; then
+    desired=$(grep -x -- "$kind .*" <<<"$desired" || true)
+    applied=$(grep -x -- "$kind .*" <<<"$applied" || true)
+  fi
+  [[ $desired == "$applied" ]]
+}
+
+compose_sync() {
+  local record line args=() desired problem
+  [[ -n $COMPOSE_FILE ]] || {
+    system_error 'Hay dos configuraciones de Windows. Desinstala una antes de continuar.'
+    return
+  }
+  record=$(compose_record)
+  mkdir -p -- "$STATE_DIR"
+  problem=$(windows_disks_applied_problem)
+
+  # v0.0.7-v0.0.10 kept shared folders alone in windows-disks.applied.
+  if [[ -f $STATE_DIR/windows-disks.applied && ! -e $record ]]; then
+    { head -n1 "$STATE_DIR/windows-disks.applied"; tail -n +2 "$STATE_DIR/windows-disks.applied" | sed 's/^/--share /'; } >"$record"
+  fi
+
+  # No VM: nothing to add to, and nothing of ours can be in a compose.
+  if [[ ! -f $COMPOSE_FILE ]]; then
+    rm -f -- "$record" "$STATE_DIR/windows-disks.applied"
+    return 0
+  fi
+  if [[ $problem == unsafe ]]; then
+    tool_notify normal 'GFA Tool' "$(tool_text 'Se pedirá tu contraseña para retirar las carpetas compartidas de Windows que ya no son seguras.')"
+  elif [[ -z $problem ]] && compose_in_sync; then
+    rm -f -- "$STATE_DIR/windows-disks.applied"
+    return 0
+  fi
+
+  desired=$(compose_desired)
+  while IFS= read -r line; do
+    [[ -n $line ]] && args+=("${line%% *}" "${line#* }")
+  done <<<"$desired"
+  if [[ $COMPOSE_FILE == "$WINDOWS_VM_COMPOSE" ]]; then
+    system_feed compose-edit "${args[@]}" </dev/null || return
+  else
+    system_run compose-edit "${args[@]}" || return
+  fi
+
+  if [[ -n $desired ]]; then
+    { compose_mtime; printf '%s\n' "$desired"; } >"$record"
+  else
+    rm -f -- "$record"
+  fi
+  rm -f -- "$STATE_DIR/windows-disks.applied"
+}
+
+# --- Hyprland: window rule and keyboard shortcuts --------------------------------
+#
+# On Omarchy, $HYPR_DIR/gfa-tool.lua keeps the app window floating at the size
+# ToolPanel.qml gives it (560x720). A module may add keyboard shortcuts through
+# <module>_hotkeys: Lua lines for Omarchy's Hyprland config (o.bind ...). One
+# guarded line in hyprland.lua loads the file only while it exists (the way
+# hyprmoncfg loads its monitors). Nothing left to write: both the file and that
+# line go. Up to v0.0.49 the file was omarchy-tool.lua, loaded by a line of
+# its own; both go, and every other line of hyprland.lua stays as it is.
+
+HYPR_LOADER_MARK="-- Added by gfa-tool: its window rule and keyboard shortcuts, loaded only while they exist."
+
+# Matched by the window title, which ToolPanel.qml sets. pcall: a Hyprland
+# without this rule API skips it instead of failing the whole config.
+hypr_window_rule() {
+  printf '%s\n' 'pcall(function() hl.window_rule({ match = { title = "^GFA Tool$" }, float = true, size = { 560, 720 } }) end)'
+}
+
+hotkeys_sync() {
+  local file="$HYPR_DIR/gfa-tool.lua" main="$HYPR_DIR/hyprland.lua" lines='' name fn before after
+  for name in $(module_names); do
+    fn=$(module_fn "$name" hotkeys)
+    has_fn "$fn" && lines+=$("$fn")
+  done
+  if platform_omarchy; then
+    lines="$(hypr_window_rule)${lines:+$'\n'$lines}"
+  fi
+
+  before=$({ cat -- "$file" "$HYPR_DIR/omarchy-tool.lua" "$main" 2>/dev/null || :; } | cksum)
+  rm -f -- "$HYPR_DIR/omarchy-tool.lua"
+  hypr_loader_remove "$main" "$HYPR_OLD_LOADER_MARK" omarchy-tool.lua
+  # Without a Hyprland config folder nothing would load the file.
+  if [[ -n $lines && -d $HYPR_DIR ]]; then
+    printf '%s\n%s\n' "-- Written by gfa-tool. Deleted when it has nothing left to set." "$lines" >"$file"
+    if [[ -f $main ]] && ! grep -qF -- "$HYPR_LOADER_MARK" "$main"; then
+      printf '\n%s\n%s\n' "$HYPR_LOADER_MARK" \
+        'do local path = (os.getenv("XDG_CONFIG_HOME") or os.getenv("HOME") .. "/.config") .. "/hypr/gfa-tool.lua"; local file = io.open(path, "r"); if file then file:close(); dofile(path) end end' >>"$main"
+    fi
+  else
+    rm -f -- "$file"
+    hypr_loader_remove "$main" "$HYPR_LOADER_MARK" gfa-tool.lua
+  fi
+  after=$({ cat -- "$file" "$HYPR_DIR/omarchy-tool.lua" "$main" 2>/dev/null || :; } | cksum)
+
+  if [[ $before != "$after" && -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && command -v hyprctl >/dev/null; then
+    hyprctl reload >/dev/null 2>&1 || true
+  fi
+}
+
+# --- modules -----------------------------------------------------------------
+
+module_names() {
+  local file
+  for file in "$TOOL_DIR"/bin/modules/*.sh; do
+    [[ -e $file ]] || continue
+    basename -- "$file" .sh
+  done
+}
+
+for module_file in "$TOOL_DIR"/bin/modules/*.sh; do
+  [[ -e $module_file ]] || continue
+  # shellcheck source=/dev/null
+  source "$module_file"
+done
+
+module_fn() {
+  local name="${1}_${2}"
+  echo "${name//-/_}"
+}
+
+has_fn() {
+  declare -F -- "$1" >/dev/null
+}
+
+cmd_status() {
+  local name fn json='{}' module_json available omarchy=false
+  for name in $(module_names); do
+    fn=$(module_fn "$name" status)
+    has_fn "$fn" || continue
+    module_json=$("$fn") || module_json='{"error":"status failed"}'
+    available=false
+    module_available "$name" && available=true
+    json=$(jq --arg name "$name" --argjson value "$module_json" --argjson available "$available" \
+      '.[$name] = ($value + {available: $available})' <<<"$json")
+  done
+  platform_omarchy && omarchy=true
+  jq -n --arg version "$TOOL_VERSION" --arg language "$TOOL_LANGUAGE" --argjson labels "$(tool_catalog)" \
+    --arg uninstaller "$STATE_DIR/uninstall.sh" --argjson modules "$json" \
+    --argjson omarchy "$omarchy" --arg install "$(platform_install)" '
+    def t($source): $labels[$source] // $source;
+    def counttext($source; $n): t($source) | sub("%1"; ($n | tostring));
+    {version: $version, language: $language, uninstaller: $uninstaller,
+     platform: {omarchy: $omarchy, install: $install}, modules: $modules}
+    | .modules |= with_entries(
+      .value.summary = (
+        if (.key == "windows-disks" or .key == "usb-windows") and (.value.vmInstalled | not) then t("Windows no está instalado")
+        elif .key == "windows-vm" then t(.value.summary)
+        elif (.value.enabled | not) then t("Desactivado")
+        elif .key == "windows-disks" then ([.value.disks[] | select(.shareable)] | length) as $count
+          | counttext((if $count == 1 then "Comparte %1 disco" else "Comparte %1 discos" end); $count)
+        elif .key == "usb-windows" then counttext("%1 en Windows"; (.value.inWindows | length))
+        elif .key == "web-devices" then counttext("%1 con acceso"; (.value.devices | length))
+        elif .key == "plugins" then (.value.plugins | length | tostring) as $total
+          | counttext("%1 de %2 activos"; ([.value.plugins[] | select(.enabled)] | length)) | sub("%2"; $total)
+        else t(.value.summary) end))'
+}
+
+# Keep a copy of the uninstaller outside the plugin folder: once `omarchy
+# plugin remove` deletes the folder, this copy is what cleans up.
+install_uninstaller() {
+  mkdir -p -- "$STATE_DIR" || return
+  install -m 0644 -- "$TOOL_DIR/bin/"{privileged,shell-integration,system-helpers,system-trust,user-dirs,windows-vm-paths}.sh "$STATE_DIR/" || return
+  install -m 0755 -- "$TOOL_DIR/bin/uninstall.sh" "$STATE_DIR/uninstall.sh" || return
+  install_helper_i18n || return
+}
+
+install_helper_i18n() {
+  mkdir -p -- "$STATE_DIR" || return
+  install -m 0644 -- "$TOOL_DIR/bin/i18n.sh" "$STATE_DIR/i18n.sh" || return
+  install -m 0644 -- "$TOOL_DIR/bin/localize.sh" "$STATE_DIR/localize.sh" || return
+  install -m 0644 -- "$TOOL_DIR/i18n/messages.json" "$STATE_DIR/messages.json" || return
+}
+
+# The launcher a desktop entry's Exec line runs, unquoted as install_app_entry
+# quotes it. Fails when the entry has no Exec line.
+app_entry_launcher() {
+  local line value out='' i c
+  line=$(grep -m1 '^Exec=' -- "$1" 2>/dev/null) || return 1
+  value=${line#Exec=}
+  if [[ $value == \"* ]]; then
+    value=${value#\"}
+    for ((i = 0; i < ${#value}; i++)); do
+      c=${value:i:1}
+      case $c in
+        \\) i=$((i + 1)) && out+=${value:i:1} ;;
+        \") break ;;
+        *) out+=$c ;;
+      esac
+    done
+  else
+    out=${value%% *}
+  fi
+  printf '%s\n' "${out//%%/%}"
+}
+
+# Up to v0.0.49 the entry was omarchy-tool.desktop. One that runs our old
+# launcher goes, so the menu does not show the app twice.
+old_app_entry_remove() {
+  local launcher
+  [[ -f $OLD_APP_ENTRY ]] || return 0
+  launcher=$(app_entry_launcher "$OLD_APP_ENTRY") || return 0
+  if [[ $launcher == */bin/omarchy-tool-app ]]; then
+    rm -f -- "$OLD_APP_ENTRY"
+  fi
+  return 0
+}
+
+install_app_entry() {
+  local launcher tmp
+  old_app_entry_remove
+  # The package ships its own entry. One a plugin or checkout left behind
+  # goes once the launcher it runs is gone, so the menu has no dead entry.
+  if [[ $(platform_install) == package ]]; then
+    [[ -f $APP_ENTRY ]] || return 0
+    launcher=$(app_entry_launcher "$APP_ENTRY") || return 0
+    if [[ $launcher == /* && ! -e $launcher ]]; then
+      rm -f -- "$APP_ENTRY"
+    fi
+    return 0
+  fi
+  launcher="$TOOL_DIR/bin/gfa-tool-app"
+  launcher=${launcher//\\/\\\\}
+  launcher=${launcher//\"/\\\"}
+  launcher=${launcher//\`/\\\`}
+  launcher=${launcher//\$/\\\$}
+  launcher=${launcher//%/%%}
+  mkdir -p -- "$APPLICATIONS_DIR"
+  tmp=$(mktemp "$APPLICATIONS_DIR/.gfa-tool.desktop.XXXXXX")
+  {
+    printf '%s\n' '[Desktop Entry]' 'Name=GFA Tool'
+    printf '%s\n' 'Comment=Switchable system tools for Omarchy'
+    printf 'Exec="%s"\n' "$launcher"
+    printf '%s\n' 'Icon=preferences-system' 'Terminal=false' 'Type=Application'
+    printf '%s\n' 'Categories=System;Utility;' 'StartupNotify=true'
+  } >"$tmp"
+  chmod 0644 -- "$tmp"
+  mv -f -- "$tmp" "$APP_ENTRY"
+}
+
+menu_entry_remove() {
+  [[ -f $MENU_FILE ]] || return 0
+  sed -i '/^  "omarchy-tool": {.*omarchy-shell omarchy-tool toggle/d' "$MENU_FILE"
+}
+
+# Insert rows (one menu entry per line) before the menu file's closing brace.
+# Passed through the environment: awk -v would eat the backslashes in them.
+menu_insert_rows() {
+  local tmp
+  tmp=$(mktemp "$MENU_FILE.XXXXXX")
+  MENU_ROWS=$1 awk '
+    { lines[NR] = $0 }
+    END {
+      last = 0
+      for (i = NR; i > 0; i--) if (lines[i] ~ /^}[[:space:]]*$/) { last = i; break }
+      for (i = 1; i <= NR; i++) { if (i == last) print ENVIRON["MENU_ROWS"]; print lines[i] }
+    }
+  ' "$MENU_FILE" >"$tmp" && mv -f -- "$tmp" "$MENU_FILE"
+}
+
+# Fast-forward the installed plugin when its git remote has new commits, via
+# Omarchy's own updater. Only an install under Omarchy's plugin folder updates
+# itself; a dev checkout never does. One run at a time across bar instances.
+cmd_self_update() {
+  local lock id
+  [[ $(platform_install) == plugin ]] || return 0
+  id=$(jq -r '.id // empty' "$TOOL_DIR/manifest.json" 2>/dev/null)
+  [[ -d $TOOL_DIR/.git ]] || return 0
+
+  lock=$(tool_lock_dir "$STATE_DIR") || return 1
+  exec 9>"$lock/omarchy-tool-update.lock"
+  flock -n 9 || return 0
+
+  git -C "$TOOL_DIR" fetch -q origin 2>/dev/null || return 0
+  local head upstream
+  head=$(git -C "$TOOL_DIR" rev-parse HEAD) || return 0
+  upstream=$(git -C "$TOOL_DIR" rev-parse '@{upstream}' 2>/dev/null) || return 0
+  [[ $head != "$upstream" ]] || return 0
+  git -C "$TOOL_DIR" merge-base --is-ancestor HEAD '@{upstream}' || return 0
+
+  omarchy-plugin-update "$id" --yes >/dev/null 2>&1 || return 1
+  local version
+  version=$(jq -r '.version // ""' "$TOOL_DIR/manifest.json" 2>/dev/null)
+  omarchy-notification-send -g "󰦬" "$(tool_text 'GFA Tool actualizado')" "$(tool_text 'Ya tienes la versión %1.' "${version:-$(tool_text nueva)}")" >/dev/null 2>&1 || true
+}
+
+cmd_apply() {
+  local name fn status=0
+  install_uninstaller
+  rm -f -- "$STATE_DIR/"{compose-edit,compose-shares,udev-webhid,usb-live,exe-icons}.sh \
+    "$STATE_DIR/exe-thumbnailer" "$STATE_DIR/exe-proton/package.sh"
+  install_app_entry
+  menu_entry_remove
+  hotkeys_sync
+  for name in $(module_names); do
+    fn=$(module_fn "$name" apply)
+    has_fn "$fn" || continue
+    "$fn" || status=1
+  done
+  # Only here: apply also runs from switches, startup work must not.
+  for name in $(module_names); do
+    fn=$(module_fn "$name" startup)
+    has_fn "$fn" || continue
+    "$fn" || status=1
+  done
+  return "$status"
+}
+
+cmd_install() {
+  install_uninstaller
+  install_app_entry
+  if [[ $(platform_install) == plugin ]]; then
+    shell_app_entry "$SHELL_JSON" install "$(jq -r .id "$TOOL_DIR/manifest.json")"
+  fi
+  menu_entry_remove
+  windows_vm_apply
+}
+
+cmd_session() {
+  local launcher="$TOOL_DIR/bin/gfa-tool" runtime request pid previous_pid=''
+  runtime=$(tool_lock_dir "$STATE_DIR") || return 1
+  # If the plugin and system package coexist, one worker owns the session.
+  # Keep waiting so the remaining installation takes over if that one exits.
+  # The lock keeps its old name, shared with installations before v0.0.50.
+  exec 7>"$runtime/omarchy-tool-session.lock"
+  flock 7
+  [[ -x $launcher ]] || return 0
+  "$launcher" apply 7>&- || :
+  request="$USB_WINDOWS_FOLDER/.devolver-usb"
+  while [[ -x $launcher ]]; do
+    if usb_windows_available && usb_windows_enabled; then
+      if [[ -e $request ]]; then
+        "$launcher" usb-windows check-request 7>&- || :
+      fi
+      pid=$(usb_windows_vm_pid) || pid=''
+      if [[ -n $pid && $pid != "$previous_pid" ]]; then
+        # One automatic attempt per VM run, including when authorization fails.
+        previous_pid=$pid
+        "$launcher" usb-windows sync-live 7>&- || :
+      elif [[ -z $pid ]]; then
+        previous_pid=''
+      fi
+    else
+      previous_pid=''
+    fi
+    sleep 2 7>&-
+  done
+}
+
+main() {
+  local command=${1:-} runtime
+  [[ $# -gt 0 ]] && shift
+
+  # Serialize changes across the UI, services and CLI to avoid racing config
+  # writes or showing two password prompts.
+  case "$command:${1:-}" in
+    status:* | modules:* | version:* | --version:* | :* | help:* | -h:* | --help:* | self-update:* | uninstall:* | session:* | integrations:*) ;;
+    # Their pages read these while a long save or clean holds the lock.
+    exe-proton:saves-list | exe-proton:saves-preview | cleanup:list) ;;
+    *)
+      runtime=$(tool_lock_dir "$STATE_DIR")
+      exec 8>"$runtime/omarchy-tool.lock"
+      flock 8
+      ;;
+  esac
+
+  case $command in
+    status) cmd_status ;;
+    install) cmd_install ;;
+    apply) cmd_apply ;;
+    session) cmd_session ;;
+    uninstall)
+      (($# <= 1)) && [[ ${1:---keep-vm-data} == --keep-vm-data || ${1:-} == --delete-vm-data ]] ||
+        fail 'Confirma si quieres borrar el disco de la VM.'
+      bash "$TOOL_DIR/bin/uninstall.sh" --from-tree "$TOOL_DIR" "$@"
+      ;;
+    system-helpers)
+      [[ ${1:-} == reinstall && $# == 1 ]] || fail 'usage: gfa-tool system-helpers reinstall'
+      system_run reinstall || fail 'No se pudieron reinstalar los ayudantes protegidos.'
+      ;;
+    integrations) install_app_entry && menu_entry_remove && hotkeys_sync && windows_vm_apply ;;
+    self-update) cmd_self_update ;;
+    modules) module_names ;;
+    version | --version) echo "$TOOL_VERSION" ;;
+    "" | help | -h | --help)
+      sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+      ;;
+    *)
+      local action=${1:-} fn
+      grep -qxF -- "$command" <<<"$(module_names)" || fail "$(tool_text 'unknown command or module: %1' "$command")"
+      [[ -n $action ]] || fail "$(tool_text 'missing action for module %1' "$command")"
+      shift
+      if [[ $command == windows-vm ]]; then
+        case $action in
+          status|install|launch|console|stop|rdp|remove|packages-remove) ;;
+          *) fail "$(tool_text 'unknown action for %1: %2' "$command" "$action")" ;;
+        esac
+      fi
+      fn=$(module_fn "$command" "$action")
+      has_fn "$fn" || fail "$(tool_text 'unknown action for %1: %2' "$command" "$action")"
+      # Switching off and cleaning up still work, e.g. after the VM is gone.
+      if [[ $action != disable && $action != off ]] && ! module_available "$command"; then
+        fail "$(tool_text '%1 no está disponible en este sistema' "$command")"
+      fi
+      case $action in
+        enable|disable|on|off)
+          OPERATION_MODULE=$command
+          OPERATION_ACTION=$action
+          OPERATION_TITLE=$(operation_title "$command")
+          OPERATION_ERROR=''
+          trap 'operation_done "$?"' EXIT
+          if [[ $command == proton-saves ]]; then
+            : # Just a setting: operation_done says how it went.
+          elif [[ $action == disable || $action == off ]]; then
+            operation_notice normal "$(tool_text 'Desactivando %1 y retirando sus cambios…' "$OPERATION_TITLE")"
+          else
+            operation_notice normal "$(tool_text 'Preparando y activando %1…' "$OPERATION_TITLE")"
+          fi
+          ;;
+      esac
+      "$fn" "$@"
+      ;;
+  esac
+}
+
+main "$@"

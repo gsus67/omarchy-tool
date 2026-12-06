@@ -1,0 +1,31 @@
+#!/bin/bash
+# Opens the GFA Tool window, one instance at a time.
+#
+#   gfa-tool-app [open]   show the window, starting the app if needed
+#   gfa-tool-app toggle   hide the window if visible, show it otherwise
+set -euo pipefail
+
+tool_dir=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
+quickshell=${OMARCHY_TOOL_QUICKSHELL:-/usr/bin/quickshell}
+
+case ${1:-open} in
+  open) call=open ;;
+  toggle) call=toggle ;;
+  *)
+    printf 'usage: %s [open|toggle]\n' "${0##*/}" >&2
+    exit 2
+    ;;
+esac
+
+# A package installed during this login may have missed graphical-session.target.
+# The existing user service starts once and can keep watching with the app closed.
+if [[ -f $tool_dir/.packaged && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+  systemctl --user start --no-block gfa-tool-session.service >/dev/null 2>&1 || :
+fi
+
+# A running instance answers; then there is nothing to start.
+if "$quickshell" ipc -p "$tool_dir" call gfa-tool "$call" >/dev/null 2>&1; then
+  exit 0
+fi
+# -n: if another launch got there first, leave that one alone.
+exec "$quickshell" -n -p "$tool_dir"

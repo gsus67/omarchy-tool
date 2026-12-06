@@ -1,13 +1,14 @@
-# Maintainer: Omarchy Tool contributors
+# Maintainer: GFA Tool contributors
 # shellcheck shell=bash disable=SC2034,SC2154
 # pkgver follows manifest.json's version; tests/package.sh checks they match.
+# The package keeps its old name: it installs gfa-tool and the old commands.
 
 pkgname=omarchy-tool
-pkgver=0.0.49
+pkgver=0.0.50
 pkgrel=1
-pkgdesc='Switchable system tools for Omarchy and Arch Linux (Hyprland)'
+pkgdesc='GFA Tool: switchable system tools for Omarchy and Arch Linux (Hyprland)'
 arch=(any)
-url='https://github.com/gsus67/omarchy-tool'
+url='https://github.com/gsus67/gfa-tool'
 license=(MIT)
 depends=(
   bash coreutils jq quickshell polkit hyprpolkitagent socat acl systemd hyprland

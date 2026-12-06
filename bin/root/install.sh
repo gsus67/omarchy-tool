@@ -58,7 +58,7 @@ root_from_stdin() {
   # while another root process is opening helpers from it.
   (
     system_lock "$sys" || {
-      printf 'omarchy-tool: Could not lock the protected system helpers.\n' >&2
+      printf 'gfa-tool: Could not lock the protected system helpers.\n' >&2
       exit 1
     }
     root_install_tree "$sys" '' "$bundle_version"

@@ -5,7 +5,7 @@
 # (Glorious CORE, iCUE, ...) can see them.
 #
 # Installing the module prepares the VM: it gets /dev/bus/usb (compose_sync in
-# bin/omarchy-tool writes it through bin/compose-edit.sh under pkexec; it
+# bin/gfa-tool writes it through bin/compose-edit.sh under pkexec; it
 # takes effect when Windows next starts). Each device's own switch then means
 # "this one in Windows": while a prepared Windows runs, switching it on hands
 # it over on the spot and off gives it back (bin/usb-live.sh through the QEMU
@@ -123,7 +123,7 @@ usb_windows_hotkeys() {
   usb_windows_enabled || return 0
   printf 'o.bind("SUPER + ALT + U", %s, %s, { dont_inhibit = true })\n' \
     "$(jq -Rn --arg text "$(tool_text 'Devolver periféricos a Linux')" '$text')" \
-    "$(jq -Rn --arg cmd "$(printf '%q' "$TOOL_DIR/bin/omarchy-tool") usb-windows move linux --all" '$cmd')"
+    "$(jq -Rn --arg cmd "$(printf '%q' "$TOOL_DIR/bin/gfa-tool") usb-windows move linux --all" '$cmd')"
 }
 
 usb_windows_vm_pid() {
@@ -230,7 +230,7 @@ usb_windows_known_ids() {
 # move linux|windows <vvvv:pppp>: one device, switch included.
 usb_windows_move() {
   local where=${1:-} arg=${2:-} pid id ids=()
-  [[ $where == linux || $where == windows ]] || fail "usage: omarchy-tool usb-windows move linux|windows <vvvv:pppp>|--all"
+  [[ $where == linux || $where == windows ]] || fail "usage: gfa-tool usb-windows move linux|windows <vvvv:pppp>|--all"
   pid=$(usb_windows_vm_pid)
 
   if [[ $arg == --all && $where == linux ]]; then
@@ -253,7 +253,7 @@ usb_windows_move() {
   fi
 
   id=${arg,,}
-  usb_windows_valid_id "$id" || fail "usage: omarchy-tool usb-windows move linux|windows <vvvv:pppp>|--all"
+  usb_windows_valid_id "$id" || fail "usage: gfa-tool usb-windows move linux|windows <vvvv:pppp>|--all"
   if [[ $where == windows ]]; then usb_windows_add "$id"; else usb_windows_remove "$id"; fi
 }
 
@@ -381,7 +381,7 @@ usb_windows_sync_live_off() {
 usb_windows_add() {
   local id=${1:-} name=${2:-} count
   id=${id,,}
-  usb_windows_valid_id "$id" || fail "usage: omarchy-tool usb-windows add <vvvv:pppp> [name]"
+  usb_windows_valid_id "$id" || fail "usage: gfa-tool usb-windows add <vvvv:pppp> [name]"
   count=$(config_get '[.modules["usb-windows"].devices // [] | .[] | select(.id != $id)] | length' --arg id "$id")
   ((count < USB_WINDOWS_MAX)) || fail "$(tool_text 'máximo %1 dispositivos; quita uno antes' "$USB_WINDOWS_MAX")"
   if [[ -z $name ]]; then
@@ -399,7 +399,7 @@ usb_windows_add() {
 usb_windows_remove() {
   local id=${1:-}
   id=${id,,}
-  usb_windows_valid_id "$id" || fail "usage: omarchy-tool usb-windows remove <vvvv:pppp>"
+  usb_windows_valid_id "$id" || fail "usage: gfa-tool usb-windows remove <vvvv:pppp>"
   config_update '.modules["usb-windows"].devices |= (. // [] | map(select(.id != $id)))' --arg id "$id"
   usb_windows_sync_live
 }
