@@ -416,7 +416,9 @@
     "El disco no está montado.": "The disk is not mounted.",
     "No se puede compartir.": "This folder cannot be shared.",
     "not a folder: %1": "not a folder: %1",
-    "refusing a path through a symlink: %1": "refusing a path through a symlink: %1"
+    "refusing a path through a symlink: %1": "refusing a path through a symlink: %1",
+    "Distribución no compatible. Las funciones que instalan paquetes están desactivadas.": "Unsupported distribution. Features that install packages are turned off.",
+    "Sistema inmutable (ostree) no compatible. Las funciones que instalan paquetes están desactivadas.": "Image-based (ostree) systems are not supported. Features that install packages are turned off."
   },
   "es": {
     "--share needs a folder": "--share necesita una carpeta",

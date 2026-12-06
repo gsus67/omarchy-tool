@@ -237,6 +237,21 @@ class DiskTilesLifecycle(unittest.TestCase):
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertTrue(helper.exists(), "failed cleanup must retain its helper for retry")
 
+    def test_probe_without_distribution_assumes_nothing(self):
+        with patch.dict(os.environ), patch.object(manage.shutil, "which", return_value="/usr/bin/nautilus"), \
+                patch.object(manage.subprocess, "run") as run:
+            os.environ.pop("OMARCHY_TOOL_DISTRO", None)
+            with self.assertRaisesRegex(ValueError, "Unsupported distribution"):
+                manage.probe()
+            run.assert_not_called()
+
+    def test_probe_missing_package_tool_is_a_clear_error(self):
+        with patch.dict(os.environ, {"OMARCHY_TOOL_DISTRO": "fedora"}), \
+                patch.object(manage.shutil, "which", return_value="/usr/bin/nautilus"), \
+                patch.object(manage.subprocess, "run", side_effect=FileNotFoundError("rpm")):
+            with self.assertRaisesRegex(ValueError, "nautilus-python are required"):
+                manage.probe()
+
     def test_tool_switch_and_external_uninstaller_full_lifecycle(self):
         base_env = self.backend_environment()
         commands = self.root / "fake-bin"

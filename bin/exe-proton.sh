@@ -13,12 +13,13 @@ source "$helper_dir/system-package.sh"
 case ${1:-} in
   install)
     (($# == 1)) || exit 1
-    if ! pacman -Q umu-launcher >/dev/null 2>&1; then
-      if ! pacman-conf --repo-list | grep -qxF multilib; then
-        printf 'exe-proton: %s\n' "$(tool_text 'El repositorio multilib no está habilitado. Habilítalo antes de activar este módulo.')" >&2
+    if ! distro_package_installed umu-launcher; then
+      distro_require exe-proton
+      if ! reason=$(distro_package_ready umu-launcher); then
+        printf 'exe-proton: %s\n' "$(tool_text "$reason")" >&2
         exit 1
       fi
-      pacman -S --needed --noconfirm umu-launcher
+      "${distro_install[@]}" "$(distro_package_name umu-launcher)"
     fi
     ;;
   remove)

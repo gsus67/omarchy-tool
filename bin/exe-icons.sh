@@ -44,8 +44,9 @@ fi
 case ${1:-} in
   install)
     [[ $# == 1 || ( $# == 2 && $2 == --adopt ) ]] || exit 1
-    if ! pacman -Q icoutils >/dev/null 2>&1; then
-      pacman -S --needed --noconfirm icoutils
+    if ! distro_package_installed icoutils; then
+      distro_require exe-icons
+      "${distro_install[@]}" "$(distro_package_name icoutils)"
     fi
     mkdir -p -- "$bin_dir"
     scratch=$(mktemp -d -- "$bin_dir/.omarchy-tool.XXXXXX")

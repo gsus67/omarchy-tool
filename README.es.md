@@ -64,7 +64,7 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.50**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.51**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
@@ -123,6 +123,16 @@ retiras una versión anterior antes de instalar los ayudantes protegidos,
 pueden quedar cambios del sistema y carpetas compartidas con Windows. Reinstala
 GFA Tool, ejecuta `gfa-tool system-helpers reinstall` y vuelve a
 ejecutar el desinstalador.
+
+### Fedora (vista previa)
+
+Aún no hay paquete RPM. Ejecútalo desde un árbol clonado con Hyprland y
+Quickshell instalados: `bin/gfa-tool-app` abre la ventana y
+`bin/gfa-tool integrations` añade la entrada al lanzador de aplicaciones. GFA
+Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
+En Fedora y sus derivadas instala paquetes con `dnf` y los consulta y quita con
+`rpm` (`bin/distro/fedora.sh`; Docker es `moby-engine`). En una distribución
+que no conoce, oculta los módulos que instalan paquetes y el panel lo avisa.
 
 ## Abrir la app
 

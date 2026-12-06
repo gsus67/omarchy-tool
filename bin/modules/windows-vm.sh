@@ -3,7 +3,7 @@
 WINDOWS_VM_CONSOLE_ERROR='No se pudo abrir la consola en http://127.0.0.1:8006/. Instala Chromium o configura un navegador predeterminado.'
 
 windows_vm_available() {
-  ! platform_omarchy && [[ $(uname -m) == x86_64 ]]
+  ! platform_omarchy && [[ $(uname -m) == x86_64 ]] && distro_supported
 }
 
 windows_vm_owned() {

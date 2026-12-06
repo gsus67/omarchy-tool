@@ -21,6 +21,8 @@ export XDG_RUNTIME_DIR="$work/runtime"
 export OMARCHY_TOOL_USB_SYS="$work/usb" OMARCHY_TOOL_HIDRAW_SYS="$work/hid"
 export OMARCHY_TOOL_COMPOSE="$work/compose.yml" OMARCHY_TOOL_VM_PID=""
 export OMARCHY_TOOL_OMARCHY=/usr/bin/false
+printf '%s\n' 'PRETTY_NAME="Arch Linux"' 'ID=arch' >"$work/os-release"
+export OMARCHY_TOOL_OS_RELEASE="$work/os-release"
 printf '{}\n' > "$OMARCHY_TOOL_COMPOSE"
 jq -n --arg path "$HOME" '{modules:{"windows-disks":{enabled:true,disks:[{path:$path,name:"Mi disco",letter:"X"}]},"usb-windows":{enabled:true,devices:[]},"web-devices":{enabled:true,devices:[{id:"093a:822a",name:"Ratón mío"}]},"exe-icons":{enabled:true},"exe-proton":{enabled:true}}}' > "$work/config/config.json"
 
@@ -67,6 +69,10 @@ echo 'ok - Windows setup, console and RDP guidance is localized'
 # shellcheck disable=SC2016 # The child shell expands its own arguments.
 env -u LC_ALL LC_MESSAGES=es bash -c 'source "$1/bin/i18n.sh"; [[ $(tool_text "Keeping %1 because another package depends on it." icoutils) == "Se conserva icoutils porque otro paquete depende de él." ]]' _ "$repo"
 echo 'ok - package retention warning is translated'
+printf '%s\n' 'PRETTY_NAME="Example OS"' 'ID=example' >"$work/os-release-unknown"
+[[ $(LC_ALL=C.UTF-8 OMARCHY_TOOL_OS_RELEASE="$work/os-release-unknown" "$repo/bin/gfa-tool" help | sed -n 2p) == 'Unsupported distribution. Features that install packages are turned off.' ]]
+[[ $(env -u LC_ALL -u LC_MESSAGES LANG=es_MX.UTF-8 OMARCHY_TOOL_OS_RELEASE="$work/os-release-unknown" "$repo/bin/gfa-tool" help | sed -n 2p) == 'Distribución no compatible. Las funciones que instalan paquetes están desactivadas.' ]]
+echo 'ok - the unsupported distribution warning is translated'
 
 mkdir -p "$work/prefix/drive_c/users/steamuser/Saved Games/Mi Juego"
 printf x >"$work/prefix/drive_c/users/steamuser/Saved Games/Mi Juego/slot"

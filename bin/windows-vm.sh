@@ -15,6 +15,8 @@ source "$helper_dir/windows-vm-paths.sh"
 source "$helper_dir/share-paths.sh"
 # shellcheck source=bin/localize.sh
 source "$helper_dir/localize.sh"
+# shellcheck source=bin/system-package.sh
+source "$helper_dir/system-package.sh"
 if ((EUID == 0)); then export LC_ALL=C.UTF-8; fi
 
 vm_fail() {
@@ -139,11 +141,11 @@ vm_atomic() (
 
 vm_prepare() {
   local package
-  local -a missing=()
+  local -a missing=() names=()
   vm_no_omarchy
   vm_check_host
   for package in docker docker-compose freerdp nftables; do
-    run_system pacman -Q "$package" >/dev/null 2>&1 || missing+=("$package")
+    run_system "${distro_query[@]}" "$(distro_package_name "$package")" >/dev/null 2>&1 || missing+=("$package")
   done
   vm_directory "$base" 755
   vm_directory "$WINDOWS_VM_DIR" 755
@@ -154,7 +156,11 @@ vm_prepare() {
         vm_fail 'Permisos inseguros en los archivos de la VM.'
       fi
     fi
-    run_system pacman -S --needed --noconfirm "${missing[@]}" </dev/null
+    distro_supported || vm_fail "$DISTRO_UNSUPPORTED"
+    # The record keeps Tool's names; each distribution maps them.
+    names=()
+    for package in "${missing[@]}"; do names+=("$(distro_package_name "$package")"); done
+    run_system "${distro_install[@]}" "${names[@]}" </dev/null
     {
       if [[ -f $packages ]]; then cat -- "$packages"; fi
       printf '%s\n' "${missing[@]}"
@@ -497,11 +503,14 @@ vm_remove_packages() {
   while IFS= read -r package; do
     case $package in
       docker|docker-compose|freerdp|nftables)
-        if run_system pacman -Q "$package" >/dev/null 2>&1; then owned+=("$package"); fi ;;
+        package=$(distro_package_name "$package")
+        # The exact-name query distro_package_remove uses: on Fedora,
+        # --whatprovides could match another package and rpm -e would fail.
+        if run_system "${distro_owned_query[@]}" "$package" >/dev/null 2>&1; then owned+=("$package"); fi ;;
       *) vm_fail 'Permisos inseguros en los archivos de la VM.' ;;
     esac
   done <"$packages"
-  if (("${#owned[@]}")); then run_system pacman -R --noconfirm "${owned[@]}" </dev/null; fi
+  if (("${#owned[@]}")); then run_system "${distro_remove[@]}" "${owned[@]}" </dev/null; fi
   rm -- "$packages"
 }
 

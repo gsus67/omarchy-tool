@@ -87,7 +87,7 @@ check "package: desktop entry and license are installed" \
 check "package: includes the Windows desktop icon" \
   'cmp -- "$repo/windows/omarchy-tool-windows.svg" "$pkgshare/windows/omarchy-tool-windows.svg"'
 check "package: status through /usr/bin says package" \
-  'arch_run "$pkgroot/usr/bin/gfa-tool" status | jq -e ".platform == {omarchy: false, install: \"package\"}" >/dev/null'
+  'arch_run "$pkgroot/usr/bin/gfa-tool" status | jq -e ".platform == {omarchy: false, install: \"package\", distro: \"arch\", distroName: \"Arch Linux\", distroNotice: \"\"}" >/dev/null'
 
 if [[ -x /usr/bin/quickshell ]]; then
 pkg_log="$work/package-load.log"
