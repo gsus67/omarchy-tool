@@ -22,6 +22,10 @@ set -euo pipefail
 TOOL_DIR=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
 source "$TOOL_DIR/bin/i18n.sh"
 source "$TOOL_DIR/bin/platform.sh"
+source "$TOOL_DIR/bin/distro.sh"
+distro_load "$TOOL_DIR/bin"
+# Read by bin/disk-tiles.py, which checks Nautilus with this distro's tools.
+export OMARCHY_TOOL_DISTRO=$DISTRO_ID
 source "$TOOL_DIR/bin/shell-integration.sh"
 source "$TOOL_DIR/bin/privileged.sh"
 source "$TOOL_DIR/bin/system-trust.sh"
@@ -324,11 +328,14 @@ cmd_status() {
   platform_omarchy && omarchy=true
   jq -n --arg version "$TOOL_VERSION" --arg language "$TOOL_LANGUAGE" --argjson labels "$(tool_catalog)" \
     --arg uninstaller "$STATE_DIR/uninstall.sh" --argjson modules "$json" \
-    --argjson omarchy "$omarchy" --arg install "$(platform_install)" '
+    --argjson omarchy "$omarchy" --arg install "$(platform_install)" \
+    --arg distro "$DISTRO_ID" --arg distroName "$DISTRO_NAME" --arg distroNotice "$DISTRO_UNSUPPORTED" '
     def t($source): $labels[$source] // $source;
     def counttext($source; $n): t($source) | sub("%1"; ($n | tostring));
     {version: $version, language: $language, uninstaller: $uninstaller,
-     platform: {omarchy: $omarchy, install: $install}, modules: $modules}
+     platform: {omarchy: $omarchy, install: $install, distro: $distro, distroName: $distroName,
+               distroNotice: (if $distro == "unknown" then $distroNotice else "" end)},
+     modules: $modules}
     | .modules |= with_entries(
       .value.summary = (
         if (.key == "windows-disks" or .key == "usb-windows") and (.value.vmInstalled | not) then t("Windows no está instalado")
@@ -570,6 +577,8 @@ main() {
     modules) module_names ;;
     version | --version) echo "$TOOL_VERSION" ;;
     "" | help | -h | --help)
+      printf 'GFA Tool %s%s\n' "$TOOL_VERSION" "${DISTRO_NAME:+ · $DISTRO_NAME}"
+      distro_supported || printf '%s\n' "$(tool_text "$DISTRO_UNSUPPORTED")"
       sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
       ;;
     *)

@@ -3,6 +3,11 @@
 EXE_PROTON_STATE="$STATE_DIR/exe-proton"
 EXE_PROTON_ENTRY="${OMARCHY_TOOL_APPLICATIONS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/applications}/omarchy-tool-run-exe.desktop"
 
+# It installs umu-launcher, so only where bin/distro/ knows the package manager.
+exe_proton_available() {
+  distro_supported
+}
+
 exe_proton_enabled() {
   [[ $(config_get '.modules["exe-proton"].enabled // false') == true ]]
 }
@@ -21,16 +26,13 @@ exe_proton_apply() {
 }
 
 exe_proton_install() {
-  local repositories compat version install_umu=false prepare=true status=0
+  local reason compat version install_umu=false prepare=true status=0
   local -a compat_dirs
   command -v xdg-mime >/dev/null || fail 'Instala xdg-utils para configurar los tipos MIME de Windows.'
-  command -v pacman >/dev/null || fail 'Instala pacman y vuelve a intentarlo.'
-  if ! pacman -Q umu-launcher >/dev/null 2>&1; then
+  distro_supported || fail "$DISTRO_UNSUPPORTED"
+  if ! distro_package_installed umu-launcher; then
     install_umu=true
-    command -v pacman-conf >/dev/null || fail 'Instala pacman y vuelve a intentarlo.'
-    repositories=$(pacman-conf --repo-list) || fail 'No se pudo leer la lista de repositorios. Revisa la configuración de pacman.'
-    grep -qxF multilib <<<"$repositories" ||
-      fail 'El repositorio multilib no está habilitado. Habilítalo antes de activar este módulo.'
+    reason=$(distro_package_ready umu-launcher) || fail "$reason"
   fi
 
   # Preserve the original directories across reapply for download ownership.
@@ -72,7 +74,7 @@ exe_proton_install() {
   install -m 0755 -- "$TOOL_DIR/bin/run-exe.sh" "$EXE_PROTON_STATE/run-exe" || return
   if [[ $install_umu == true ]]; then
     system_run proton-package install || status=$?
-    pacman -Q umu-launcher >/dev/null 2>&1 || fail 'no se pudo instalar umu-launcher'
+    distro_package_installed umu-launcher || fail 'no se pudo instalar umu-launcher'
     system_mark_package "$EXE_PROTON_STATE/umu-installed" || fail 'no se pudo instalar umu-launcher'
     ((status == 0)) || fail 'no se pudo instalar umu-launcher'
   fi
@@ -102,7 +104,7 @@ exe_proton_status() {
   exe_proton_enabled && enabled=true
   if [[ $enabled == true ]]; then
     if [[ -x $EXE_PROTON_STATE/run-exe && -f $EXE_PROTON_ENTRY && -f $EXE_PROTON_STATE/defaults.json ]] &&
-      pacman -Q umu-launcher >/dev/null 2>&1; then
+      distro_package_installed umu-launcher; then
       applied=true
     fi
   elif [[ ! -d $EXE_PROTON_STATE && ! -e $EXE_PROTON_ENTRY ]]; then

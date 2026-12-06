@@ -74,7 +74,7 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-This checkout builds version **0.0.50**. Clone the repository to build and
+This checkout builds version **0.0.51**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash
@@ -131,6 +131,17 @@ The uninstaller uses one password prompt for system changes. If you remove
 an older installation before the protected helpers are installed, its system
 changes and Windows shares may remain. Reinstall GFA Tool, run
 `gfa-tool system-helpers reinstall`, then run the uninstaller again.
+
+### Fedora (preview)
+
+There is no RPM package yet. Run it from a checkout with Hyprland and
+Quickshell installed: `bin/gfa-tool-app` opens the window, and
+`bin/gfa-tool integrations` adds the app launcher entry. GFA Tool reads
+`/etc/os-release` once and shows the distribution beside its title. On Fedora
+and its derivatives it installs packages with `dnf` and checks and removes them
+with `rpm` (`bin/distro/fedora.sh`; Docker is `moby-engine`). On a distribution
+it does not know, the modules that install packages are hidden and the panel
+says so.
 
 ## Open the app
 

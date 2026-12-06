@@ -2,6 +2,11 @@
 # User-only Nautilus integration. The external copy also survives plugin removal.
 DISK_TILES_STATE="$STATE_DIR/disk-tiles"
 
+# It checks Nautilus's version with the package manager bin/distro/ knows.
+disk_tiles_available() {
+  distro_supported
+}
+
 disk_tiles_enabled() {
   [[ $(config_get '.modules["disk-tiles"].enabled // false') == true ]]
 }

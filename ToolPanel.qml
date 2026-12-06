@@ -176,6 +176,9 @@ Scope {
 
   // Omarchy unless the backend says otherwise.
   readonly property bool onOmarchy: !(status && status.platform && status.platform.omarchy === false)
+  // bin/distro.sh reads it once from os-release; shown beside the title.
+  readonly property string distroName: status && status.platform && status.platform.distroName ? status.platform.distroName : ""
+  readonly property bool distroUnsupported: !!(status && status.platform && status.platform.distro === "unknown")
   function moduleAvailable(id) {
     return id === "windows-vm" ? moduleStatus(id).available === true : moduleStatus(id).available !== false
   }
@@ -505,19 +508,35 @@ Scope {
               Text {
                 id: title
                 textFormat: Text.PlainText
-                text: root.current ? root.current.title : "GFA Tool"
+                text: root.current ? root.current.title : (root.distroName ? "GFA Tool · " + root.distroName : "GFA Tool")
                 color: root.contentForeground
                 font.pixelSize: Style.font.title
                 font.bold: true
                 anchors.left: root.current ? backButton.right : parent.left
                 anchors.leftMargin: root.current ? Style.spacing.labelGap : 0
+                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
+                elide: Text.ElideRight
               }
             }
 
             PanelSeparator {
               foreground: root.contentForeground
               backdrop: root.contentBackground
+            }
+
+            // Modules that install packages are hidden on an unknown distribution.
+            Text {
+              textFormat: Text.PlainText
+              visible: root.current === null && root.distroUnsupported
+              // The backend names why (an ostree system has its own notice).
+              text: root.t(root.status && root.status.platform && root.status.platform.distroNotice
+                ? root.status.platform.distroNotice
+                : "Distribución no compatible. Las funciones que instalan paquetes están desactivadas.")
+              color: root.contentForeground
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.Wrap
+              width: parent.width
             }
 
             PanelTabs {

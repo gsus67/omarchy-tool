@@ -11,6 +11,8 @@ import subprocess
 import sys
 
 NAME = "omarchy-tool-disk-tiles.py"
+# Package version queries by distribution, as bin/distro/<id>.sh names them.
+PACKAGE_QUERY = {"arch": ["pacman", "-Q"], "fedora": ["rpm", "-q", "--queryformat", "%{NAME} %{VERSION}\\n"]}
 
 
 def language():
@@ -73,8 +75,17 @@ def probe():
     if not shutil.which("nautilus"):
         raise ValueError("Nautilus is required")
     # Nautilus initializes GTK and its tag database even for --version. Read
-    # Arch's package metadata instead, without opening the user's application.
-    result = subprocess.run(["pacman", "-Q", "nautilus", "nautilus-python"], capture_output=True, text=True, timeout=5)
+    # the package metadata instead, without opening the user's application.
+    # bin/gfa-tool exports the distribution bin/distro.sh found.
+    # Without it, nothing is assumed.
+    query = PACKAGE_QUERY.get(os.environ.get("OMARCHY_TOOL_DISTRO", ""))
+    if query is None:
+        raise ValueError("Unsupported distribution")
+    try:
+        result = subprocess.run([*query, "nautilus", "nautilus-python"],  # noqa: S603
+                                capture_output=True, text=True, timeout=5)
+    except OSError as error:
+        raise ValueError("Nautilus and nautilus-python are required") from error
     if result.returncode:
         raise ValueError("Nautilus and nautilus-python are required")
     version = re.search(r"\b(\d+)\.", result.stdout)

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.51
+
+- First step towards Fedora (#36). GFA Tool reads the distribution once from `/etc/os-release` and shows its name beside the title, in the panel and in `gfa-tool help`. `gfa-tool status` reports it as `platform.distro` and `platform.distroName`.
+- Package commands live in one small file per distribution, `bin/distro/arch.sh` (pacman) and `bin/distro/fedora.sh` (dnf to install, rpm to check and remove), with the same names. The .exe icons, Proton, Windows VM and disk tiles modules use them instead of calling pacman.
+- On Fedora, removing a package GFA Tool installed uses `rpm -e`, so a package another one needs stays, as with pacman. Docker is `moby-engine`.
+- Fedora means `ID=fedora`, or an `ID_LIKE` with `fedora` and without `rhel` or `centos`, with `dnf` installed. Rocky, Alma and CentOS Stream are not Fedora. Image-based systems (`/run/ostree-booted`: Silverblue, Kinoite, Bazzite) are unsupported and get their own notice.
+- On any other distribution the modules that install packages are hidden, and the panel and `gfa-tool help` say why. `gfa-tool status` reports the notice as `platform.distroNotice`.
+- The disk tiles check no longer assumes Arch when it does not know the distribution, and a missing package tool is a clear error. Removing the Windows VM packages checks the exact package name, as removing any other package does.
+- Still to do: an RPM spec and Fedora CI. Cleanup's pacman cache and orphan rows only appear where pacman exists.
+
 ## 0.0.50
 
 - Omarchy Tool is now GFA Tool. The commands are `gfa-tool` and `gfa-tool-app`. `omarchy-tool` and `omarchy-tool-app` still work as aliases until v0.1.0.

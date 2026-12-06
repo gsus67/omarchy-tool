@@ -7,6 +7,9 @@ system_sources=(
   bin/root/install.sh
   bin/system-trust.sh
   bin/system-package.sh
+  bin/distro.sh
+  bin/distro/arch.sh
+  bin/distro/fedora.sh
   bin/compose-edit.sh
   bin/windows-vm.sh
   bin/windows-vm-paths.sh

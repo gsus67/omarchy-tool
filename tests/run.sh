@@ -38,6 +38,13 @@ export HOME="$work/home"
 export XDG_DATA_HOME="$HOME/.local/share" XDG_CACHE_HOME="$HOME/.cache" XDG_CONFIG_HOME="$HOME/.config" XDG_STATE_HOME="$HOME/.local/state"
 export OMARCHY_TOOL_EXE_BIN_DIR="$work/system-bin"
 export OMARCHY_TOOL_THUMBNAILERS_DIR="$XDG_DATA_HOME/thumbnailers"
+# An Arch os-release, whatever the host is; tests/distro.sh tries the others.
+printf '%s\n' 'NAME="Arch Linux"' 'PRETTY_NAME="Arch Linux"' 'ID=arch' >"$work/os-release"
+export OMARCHY_TOOL_OS_RELEASE="$work/os-release"
+# Not image-based, whatever the host is; tests/distro.sh tries the marker.
+export OMARCHY_TOOL_OSTREE_BOOTED="$work/no-ostree-booted"
+# Lets bin/distro.sh honour both fakes even as root (see distro_detect).
+export OMARCHY_TOOL_TEST=1
 mkdir -p "$HOME" "$OMARCHY_TOOL_EXE_BIN_DIR"
 # Never see the real Windows VM: "no VM" unless a test sets a fake pid.
 export OMARCHY_TOOL_VM_PID=""
@@ -645,6 +652,9 @@ source "$repo/tests/network-ip.sh"
 # Extras' cleanup page, with fake system commands and folders.
 # shellcheck source=tests/cleanup.sh
 source "$repo/tests/cleanup.sh"
+# Distribution detection from fake os-release files, and Fedora's commands.
+# shellcheck source=tests/distro.sh
+source "$repo/tests/distro.sh"
 
 # self-update from an install under Omarchy's plugin folder: a newer commit
 # on the remote gets pulled through Omarchy's updater; an up-to-date one

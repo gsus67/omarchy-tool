@@ -33,7 +33,7 @@ if PATH="/usr/bin:/bin" command -v nmcli >/dev/null 2>&1; then
 fi
 
 # T1: platform and per-module availability.
-check "platform: plain Arch checkout" 'arch_run "$tool" status | jq -e ".platform == {omarchy: false, install: \"checkout\"}" >/dev/null'
+check "platform: plain Arch checkout" 'arch_run "$tool" status | jq -e ".platform == {omarchy: false, install: \"checkout\", distro: \"arch\", distroName: \"Arch Linux\", distroNotice: \"\"}" >/dev/null'
 check "platform: Omarchy keeps its own Windows manager" '"$tool" status | jq -e ".platform.omarchy and (.modules[\"windows-vm\"].available | not) and ([.modules | del(.[\"windows-vm\"]) | .[].available] | all)" >/dev/null'
 check "platform: an unavailable module refuses to enable" '! arch_run "$tool" windows-disks enable 2>"$work/arch-err" && grep -q "no está disponible" "$work/arch-err"'
 check "platform: an unavailable module can still be switched off" 'arch_run "$tool" windows-disks disable 2>/dev/null'

@@ -6,6 +6,11 @@ EXE_ICONS_FILE="$EXE_ICONS_BIN/omarchy-tool-exe-thumbnailer"
 EXE_ICONS_THUMBNAILERS="${OMARCHY_TOOL_THUMBNAILERS_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/thumbnailers}"
 EXE_ICONS_ENTRY="$EXE_ICONS_THUMBNAILERS/omarchy-tool-exe.thumbnailer"
 
+# It installs icoutils, so only where bin/distro/ knows the package manager.
+exe_icons_available() {
+  distro_supported
+}
+
 exe_icons_enabled() {
   [[ $(config_get '.modules["exe-icons"].enabled // false') == true ]]
 }
@@ -37,9 +42,9 @@ exe_icons_apply() {
       flags=(--adopt)
     fi
     if ! exe_icons_installed || [[ $adopt == true ]]; then
-      pacman -Q icoutils >/dev/null 2>&1 || missing=true
+      distro_package_installed icoutils || missing=true
       system_run exe-icons install "${flags[@]}" || status=$?
-      if [[ $missing == true ]] && pacman -Q icoutils >/dev/null 2>&1; then
+      if [[ $missing == true ]] && distro_package_installed icoutils; then
         system_mark_package "$marker" || fail 'no se pudieron instalar los iconos de .exe'
       fi
       ((status == 0)) || fail 'no se pudieron instalar los iconos de .exe'
