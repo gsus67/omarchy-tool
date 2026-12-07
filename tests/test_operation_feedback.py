@@ -54,6 +54,13 @@ def function(source, name):
     return "root." + name + " = (function() { with(root) { return " + source[start:position] + "; } })();"
 
 
+def progress_library():
+    """Ui/progress.js as a Node `Progress` object, like QML's `as Progress` import."""
+    source = (ROOT / "Ui" / "progress.js").read_text().replace(".pragma library", "", 1)
+    names = re.findall(r"^function (\w+)\(", source, re.MULTILINE)
+    return ("const Progress = (function() {\n" + source + "\nreturn {" + ", ".join(names) + "};\n})();\n")
+
+
 @unittest.skipUnless(shutil.which("node"), "Node is required to execute QML JavaScript (installed in CI)")
 class OperationFeedback(unittest.TestCase):
     def test_windows_vm_explains_when_rdp_is_unavailable(self):
@@ -132,10 +139,11 @@ const assert = require('node:assert/strict');
 const tasks = [];
 const Qt = {callLater: callback => tasks.push(callback)};
 const root = {t:s=>s, toolPath:'/fake/tool', modules:[{id:'disk-tiles',title:'Discos en mosaicos'}],
-  status:{modules:{}}, queue:[], pendingFeedback:null, activeAction:[], feedback:'', error:'', busy:false};
+  status:{modules:{}}, queue:[], pendingFeedback:null, activeAction:[], feedback:'', error:'', busy:false,
+  progress:null, progressNow:0};
 const actionProc = {running:false,command:[]};
 const statusProc = {running:false};
-'''
+''' + progress_library()
         for name in ("moduleStatus", "actionTitle", "isSwitch", "diskTilesMessage", "completeFeedback", "refresh", "pump"):
             program += function(source, name) + "\n"
         program += r'''
@@ -144,6 +152,9 @@ root.pump();
 assert.equal(root.busy,true);
 assert.match(root.feedback,/Preparando y activando/);
 assert.deepEqual(actionProc.command,['/fake/tool','disk-tiles','enable']);
+assert.equal(root.progress.step,'Discos en mosaicos','the strip does not repeat the feedback line');
+assert.equal(root.progress.percent,-1,'no percent until the action prints one');
+assert.equal(root.progress.startedAt,root.progressNow);
 actionProc.running=false;
 root.pendingFeedback={args:['disk-tiles','enable'],exitCode:0};
 root.queue.push(['disk-tiles','disable']);

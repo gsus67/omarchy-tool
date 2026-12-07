@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.53
+
+- Long operations show a compact progress strip (#39): a 4 px bar under the page and one line with the current step, the percent when it is known and the elapsed time. Without a percent the bar sweeps (indeterminate). No popup: it takes no focus or clicks, so the keyboard, Esc and the back button keep working.
+- Actions can report progress by printing `gfa-progress: <0-100|-> <step>` on stdout; the panel translates the step and ignores any other output. The model lives in `Ui/progress.js` and is tested in `tests/test_progress.py`.
+
 ## 0.0.52
 
 - New **SSH port** page in System (#38). **Open** starts and enables the SSH server and lets one TCP port (22 unless you choose another) through the firewall that is running: firewalld on Fedora, ufw or nftables on Arch. It asks for confirmation first, warning that any device that can reach this computer may try to connect, and then for your password. **Close** takes back only what Open changed: the one rule it added, and sshd only if Open started or enabled it. A rule or a running sshd that was there before stays.

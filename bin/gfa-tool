@@ -64,6 +64,15 @@ operation_notice() {
   tool_notify "$1" "GFA Tool" "$2"
 }
 
+# Long actions tell the panel how they go (Ui/progress.js) on stdout:
+# "gfa-progress: <percent|-> <step>". The step is a source string from
+# i18n/messages.json that the panel translates. Only module actions whose
+# stdout is not a terminal print it (main sets OPERATION_PROGRESS).
+operation_progress() {
+  [[ ${OPERATION_PROGRESS:-} == 1 ]] || return 0
+  printf 'gfa-progress: %s %s\n' "$1" "$2"
+}
+
 operation_title() {
   case $1 in
     disk-tiles) tool_text 'Discos en mosaicos' ;;
@@ -607,6 +616,9 @@ main() {
         ! module_available "$command"; then
         fail "$(tool_text '%1 no está disponible en este sistema' "$command")"
       fi
+      case $action in
+        enable|disable|on|off|install|remove|packages-remove) [[ -t 1 ]] || OPERATION_PROGRESS=1 ;;
+      esac
       case $action in
         enable|disable|on|off)
           OPERATION_MODULE=$command

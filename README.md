@@ -74,7 +74,7 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-This checkout builds version **0.0.52**. Clone the repository to build and
+This checkout builds version **0.0.53**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash

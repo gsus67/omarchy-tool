@@ -6,6 +6,7 @@ import Quickshell.Io
 import "Commons"
 import "Commons" as Commons
 import "Ui"
+import "Ui/progress.js" as Progress
 
 // GFA Tool standalone window. It opens on the System tab; a module
 // button opens that module's own page.
@@ -189,8 +190,9 @@ Scope {
   property var translations: ({})
   readonly property string language: (Quickshell.env("LC_ALL") || Quickshell.env("LC_MESSAGES") || Quickshell.env("LANG") || Qt.locale().name).toLowerCase().split(/[_.-]/)[0] === "es" ? "es" : "en"
   function t(source) {
-    var catalog = translations[language] || ({})
-    return catalog[source] || source
+    var own = Object.prototype.hasOwnProperty
+    var catalog = own.call(translations, language) ? translations[language] : null
+    return catalog && own.call(catalog, source) && catalog[source] ? catalog[source] : source
   }
   FileView {
     path: root.toolPath.replace(/\/bin\/gfa-tool$/, "/i18n/messages.json")
@@ -201,6 +203,9 @@ Scope {
   property string feedback: ""
   property var activeAction: []
   property var pendingFeedback: null
+  // Progress of the running action (Ui/progress.js): step, percent, start time.
+  property var progress: null
+  property real progressNow: 0
   property bool refreshPending: false
   property var queue: []
   property var current: null
@@ -342,6 +347,9 @@ Scope {
       feedback = root.t(next[1] === "disable" || next[1] === "off"
         ? "Desactivando %1 y retirando sus cambios…" : "Preparando y activando %1…").replace("%1", root.actionTitle(next))
     }
+    progressNow = Date.now()
+    // The feedback line already says what starts; the strip names the module.
+    progress = Progress.start(progressNow, root.actionTitle(next))
     actionProc.command = [toolPath].concat(next)
     actionProc.running = true
   }
@@ -405,8 +413,24 @@ Scope {
     }
   }
 
+  // Steps and percent the action prints as "gfa-progress: <n|-> <step>".
+  function progressLine(line) {
+    progress = Progress.update(progress, line, root.t)
+  }
+
+  Timer {
+    interval: 1000
+    repeat: true
+    running: root.opened && root.busy && root.progress !== null
+    triggeredOnStart: true
+    onTriggered: root.progressNow = Date.now()
+  }
+
   Process {
     id: actionProc
+    stdout: SplitParser {
+      onRead: function(data) { root.progressLine(data) }
+    }
     stderr: StdioCollector {
       id: actionStderr
       waitForEnd: true
@@ -477,9 +501,28 @@ Scope {
           onActivateRequested: if (root.current === null && root.listModules.length > 0)
             root.openModule(root.listModules[Math.max(0, Math.min(root.cursorIndex, root.listModules.length - 1))])
 
+          // Long operations: 4 px bar and one line pinned to the foot of the
+          // panel, outside the scroll, with no popup and no focus.
+          ProgressStrip {
+            id: progressStrip
+            visible: root.opened && root.busy && root.progress !== null
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            model: root.progress
+            now: root.progressNow
+            fallbackStep: root.t("Trabajando…")
+            foreground: root.contentForeground
+            backdrop: root.contentBackground
+          }
+
           Flickable {
             id: scroller
-            anchors.fill: parent
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.bottom: progressStrip.visible ? progressStrip.top : parent.bottom
+            anchors.bottomMargin: progressStrip.visible ? Style.spacing.sm : 0
             contentWidth: Math.max(width, column.width)
             contentHeight: column.implicitHeight
             clip: true
