@@ -133,8 +133,10 @@ windows_vm_install() {
   lock=$(tool_lock_dir "$STATE_DIR") || return
   windows_vm_keyring_lock "$lock" || fail 'Espera a que termine la operación con el llavero de Windows.'
   install_uninstaller
+  operation_progress 10 'Instalando los paquetes de la VM'
   system_run windows-vm prepare || fail 'No se pudo preparar la VM de Windows.'
   windows_vm_clear_certificate || return
+  operation_progress 50 'Configurando la VM de Windows'
   system_feed windows-vm write-compose <<<"$1 $2 $3" ||
     fail 'No se pudo configurar la VM de Windows.'
   # Resolve again now that the Compose file exists.
@@ -149,6 +151,7 @@ windows_vm_install() {
   windows_disks_sync_windows_folder
   usb_windows_sync_windows_folder
   compose_sync || fail 'no se pudo cambiar la configuración de Windows'
+  operation_progress 80 'Arrancando Windows'
   windows_vm_priv up || fail 'no se pudo abrir Windows'
 }
 
@@ -565,6 +568,7 @@ windows_vm_remove() {
   lock=$(tool_lock_dir "$STATE_DIR") || return
   windows_vm_keyring_lock "$lock" || fail 'Espera a que termine la operación con el llavero de Windows.'
   if windows_vm_owned; then
+    operation_progress - 'Desinstalando la VM de Windows'
     windows_vm_priv remove "$option" || fail 'No se pudo desinstalar la VM de Windows.'
   elif windows_vm_exists "$WINDOWS_VM_DIR/owner" || windows_vm_exists "$WINDOWS_VM_COMPOSE" ||
        [[ ! -f $desktop && ! -f $icon && ! -f $STATE_DIR/windows-vm.secret-stored ]]; then
@@ -577,5 +581,6 @@ windows_vm_remove() {
 
 windows_vm_packages_remove() {
   [[ $# == 1 && $1 == --owned ]] || fail 'Opción de VM de Windows inválida.'
+  operation_progress - 'Quitando los paquetes de la VM'
   windows_vm_priv packages-remove --owned || fail 'No se pudieron quitar los paquetes de la VM.'
 }

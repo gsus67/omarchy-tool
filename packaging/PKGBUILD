@@ -4,7 +4,7 @@
 # The package keeps its old name: it installs gfa-tool and the old commands.
 
 pkgname=omarchy-tool
-pkgver=0.0.52
+pkgver=0.0.53
 pkgrel=1
 pkgdesc='GFA Tool: switchable system tools for Omarchy and Arch Linux (Hyprland)'
 arch=(any)

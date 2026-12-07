@@ -73,11 +73,13 @@ exe_proton_install() {
   install -m 0644 -- "$TOOL_DIR/bin/exe-proton-prepare.sh" "$EXE_PROTON_STATE/prepare.sh" || return
   install -m 0755 -- "$TOOL_DIR/bin/run-exe.sh" "$EXE_PROTON_STATE/run-exe" || return
   if [[ $install_umu == true ]]; then
+    operation_progress 20 'Instalando umu-launcher'
     system_run proton-package install || status=$?
     distro_package_installed umu-launcher || fail 'no se pudo instalar umu-launcher'
     system_mark_package "$EXE_PROTON_STATE/umu-installed" || fail 'no se pudo instalar umu-launcher'
     ((status == 0)) || fail 'no se pudo instalar umu-launcher'
   fi
+  operation_progress 80 'Configurando los tipos de archivo'
   python3 "$EXE_PROTON_STATE/mime.py" apply "$EXE_PROTON_STATE" || fail 'no se pudieron configurar los tipos MIME de Windows'
 
   if [[ ! -f $EXE_PROTON_STATE/compat-dirs ]]; then

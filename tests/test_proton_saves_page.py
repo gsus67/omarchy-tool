@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import unittest
 
-from test_operation_feedback import function
+from test_operation_feedback import function, progress_library
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = (ROOT / "modules/ProtonSaves.qml").read_text()
@@ -226,14 +226,16 @@ assert.equal(root.feedback, '');
 const assert = require('node:assert/strict');
 const actionProc = {running: false, command: []};
 const root = {t: s => s, modules: [{id: 'proton-saves', title: 'Copias de Proton'}], toolPath: '/x', actionProc,
-  pendingFeedback: null, queue: [['proton-saves', 'disable']], busy: false, activeAction: [], feedback: ''};
-""" + functions + """
+  pendingFeedback: null, queue: [['proton-saves', 'disable']], busy: false, activeAction: [], feedback: '',
+  progress: null, progressNow: 0};
+""" + progress_library() + functions + """
 root.pump();
 assert.equal(root.feedback, 'Copia automática desactivada.');
 actionProc.running = false;
 root.queue = [['proton-saves', 'enable']];
 root.pump();
 assert.equal(root.feedback, 'Copia automática activada.');
+assert.equal(root.progress.step, 'Copias de Proton', 'the strip names the module, not the feedback again');
 """
         result = subprocess.run([shutil.which("node"), "-e", program], capture_output=True, text=True, timeout=10, check=False)
         self.assertEqual(result.returncode, 0, result.stderr)

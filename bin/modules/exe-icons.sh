@@ -43,6 +43,7 @@ exe_icons_apply() {
     fi
     if ! exe_icons_installed || [[ $adopt == true ]]; then
       distro_package_installed icoutils || missing=true
+      operation_progress - 'Instalando icoutils'
       system_run exe-icons install "${flags[@]}" || status=$?
       if [[ $missing == true ]] && distro_package_installed icoutils; then
         system_mark_package "$marker" || fail 'no se pudieron instalar los iconos de .exe'
@@ -64,6 +65,7 @@ EOF
   else
     if system_package_owned "$marker"; then flags=(--owned); fi
     if [[ -e $EXE_ICONS_FILE || -L $EXE_ICONS_FILE || ${#flags[@]} != 0 ]]; then
+      operation_progress - 'Quitando icoutils'
       system_run exe-icons remove "${flags[@]}" || fail 'no se pudieron quitar los iconos de .exe'
     fi
     rm -f -- "$EXE_ICONS_ENTRY" "$STATE_DIR/exe-icons.sh" "$STATE_DIR/exe-thumbnailer" "$STATE_DIR/exe-icons.icoutils-installed"
