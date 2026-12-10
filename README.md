@@ -135,9 +135,19 @@ changes and Windows shares may remain. Reinstall GFA Tool, run
 
 ### Fedora (preview)
 
-There is no RPM package yet. Run it from a checkout with Hyprland and
-Quickshell installed: `bin/gfa-tool-app` opens the window, and
-`bin/gfa-tool integrations` adds the app launcher entry. GFA Tool reads
+There is no RPM package yet. Install from a checkout (Hyprland and Quickshell
+must already be installed):
+
+```
+sudo dnf install -y git jq socat acl polkit
+git clone https://github.com/gsus67/gfa-tool ~/gfa-tool
+cd ~/gfa-tool
+bin/gfa-tool integrations   # adds the app launcher entry
+bin/gfa-tool-app            # opens the window
+```
+
+Until the Fedora work is merged into `main`, clone the branch with it:
+`git clone -b feat/fedora-exe-proton-45 ...`. GFA Tool reads
 `/etc/os-release` once and shows the distribution beside its title. On Fedora
 and its derivatives it installs packages with `dnf` and checks and removes them
 with `rpm` (`bin/distro/fedora.sh`; Docker is `moby-engine`). On a distribution

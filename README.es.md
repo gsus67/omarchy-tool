@@ -127,10 +127,19 @@ ejecutar el desinstalador.
 
 ### Fedora (vista previa)
 
-Aún no hay paquete RPM. Ejecútalo desde un árbol clonado con Hyprland y
-Quickshell instalados: `bin/gfa-tool-app` abre la ventana y
-`bin/gfa-tool integrations` añade la entrada al lanzador de aplicaciones. GFA
-Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
+Aún no hay paquete RPM. Instálalo desde un árbol clonado (Hyprland y
+Quickshell ya deben estar instalados):
+
+```
+sudo dnf install -y git jq socat acl polkit
+git clone https://github.com/gsus67/gfa-tool ~/gfa-tool
+cd ~/gfa-tool
+bin/gfa-tool integrations   # añade la entrada al lanzador
+bin/gfa-tool-app            # abre la ventana
+```
+
+Mientras el trabajo de Fedora no esté en `main`, clona la rama que lo incluye:
+`git clone -b feat/fedora-exe-proton-45 ...`. GFA Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
 En Fedora y sus derivadas instala paquetes con `dnf` y los consulta y quita con
 `rpm` (`bin/distro/fedora.sh`; Docker es `moby-engine`). En una distribución
 que no conoce, oculta los módulos que instalan paquetes y el panel lo avisa.
