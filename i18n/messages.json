@@ -205,6 +205,7 @@
     "Abrir .exe con Proton": "Open .exe with Proton",
     "Abre programas de Windows (.exe/.msi) con doble clic para ejecutarlos con GE-Proton.": "Double-click Windows programs (.exe/.msi) to run them with GE-Proton.",
     "El repositorio multilib no está habilitado. Habilítalo antes de activar este módulo.": "The multilib repository is not enabled. Enable it before turning on this module.",
+    "Los repositorios habilitados de %1 no tienen el paquete %2. Revisa los repositorios y vuelve a intentarlo.": "The enabled %1 repositories do not have the package %2. Check your repositories and try again.",
     "Instala xdg-utils para configurar los tipos MIME de Windows.": "Install xdg-utils to configure Windows MIME types.",
     "Instala pacman y vuelve a intentarlo.": "Install pacman and try again.",
     "No se pudo leer la lista de repositorios. Revisa la configuración de pacman.": "Could not read the repository list. Check your pacman configuration.",

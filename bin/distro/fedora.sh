@@ -23,15 +23,38 @@ distro_package_name() {
   esac
 }
 
-# Everything Tool installs is in Fedora's own repositories.
+# Nothing to enable first: Fedora has no multilib. Asking dnf here would make
+# the user download the repository metadata, so distro_package_install looks
+# for a missing package only after dnf fails.
 distro_package_ready() {
   return 0
 }
 
+# repoquery succeeds and prints nothing when no enabled repository has the
+# package. If repoquery fails too (no network), the reason stays unknown.
+distro_package_install() {
+  local package found status=0
+  package=$(distro_package_name "$1")
+  "${distro_install[@]}" "$package" || status=$?
+  ((status != 0)) || return 0
+  if found=$(dnf -q repoquery "$package" </dev/null) && [[ -z $found ]]; then
+    return "$DISTRO_NOT_IN_REPOS"
+  fi
+  return "$status"
+}
+
+# rpm -q exits with 1 when the package is not installed. Any other failure, or
+# a 1 that comes with an rpm error (an unreadable database), says nothing about
+# the package, so it fails and the caller keeps its ownership for a retry.
 distro_package_remove() {
   local package output status=0
   package=$(distro_package_name "$1")
-  LC_ALL=C "${distro_owned_query[@]}" "$package" || return 0
+  output=$(LC_ALL=C "${distro_owned_query[@]}" "$package" 2>&1) || status=$?
+  if ((status == 1)) && ! grep -q '^error:' <<<"$output"; then return 0; fi
+  if ((status != 0)); then
+    if [[ -n $output ]]; then printf '%s\n' "$output" >&2; fi
+    return "$status"
+  fi
   output=$(LC_ALL=C rpm -e "$package" 2>&1) || status=$?
   if ((status == 0)); then
     if [[ -n $output ]]; then printf '%s\n' "$output"; fi

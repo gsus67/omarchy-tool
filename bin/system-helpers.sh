@@ -78,6 +78,37 @@ system_mark_package() (
   mv -fT -- "$scratch/owned" "$marker"
 )
 
+# system_install_reports <report> <marker>: passes a helper's output on and
+# marks the package as owned when the helper reports it. It outlives a signal
+# or a closed stdout, so a package already installed is never left unrecorded.
+system_install_reports() {
+  local line failed=0
+  trap '' HUP INT TERM PIPE
+  while IFS= read -r line || [[ -n $line ]]; do
+    if [[ $line == "$1" ]]; then
+      system_mark_package "$2" || failed=1
+    else
+      printf '%s\n' "$line" 2>/dev/null || :
+    fi
+  done
+  return "$failed"
+}
+
+# system_run_install <marker> <package> <action> [arguments]: system_run for an
+# action that may install <package>. Only the helper's own report creates the
+# marker: the package being there afterwards does not say who installed it.
+# system_run stays in this shell because it sets PRIVILEGED_ERROR.
+system_run_install() {
+  local marker=$1 report="$DISTRO_INSTALLED_REPORT $2" out reader status=0
+  shift 2
+  exec {out}> >(system_install_reports "$report" "$marker")
+  reader=$!
+  system_run "$@" >&"$out" || status=$?
+  exec {out}>&-
+  if ! wait "$reader" && ((status == 0)); then status=1; fi
+  return "$status"
+}
+
 # Bootstrap separately so the action retains the caller's stdin.
 system_feed() {
   local sys version expected installed

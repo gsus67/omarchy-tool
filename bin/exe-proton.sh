@@ -19,7 +19,7 @@ case ${1:-} in
         printf 'exe-proton: %s\n' "$(tool_text "$reason")" >&2
         exit 1
       fi
-      "${distro_install[@]}" "$(distro_package_name umu-launcher)"
+      system_package_install umu-launcher
     fi
     ;;
   remove)

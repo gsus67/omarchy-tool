@@ -74,9 +74,11 @@ exe_proton_install() {
   install -m 0755 -- "$TOOL_DIR/bin/run-exe.sh" "$EXE_PROTON_STATE/run-exe" || return
   if [[ $install_umu == true ]]; then
     operation_progress 20 'Instalando umu-launcher'
-    system_run proton-package install || status=$?
-    distro_package_installed umu-launcher || fail 'no se pudo instalar umu-launcher'
-    system_mark_package "$EXE_PROTON_STATE/umu-installed" || fail 'no se pudo instalar umu-launcher'
+    # A package that is gone is no longer ours, even if it comes back.
+    rm -f -- "$EXE_PROTON_STATE/umu-installed" || return
+    system_run_install "$EXE_PROTON_STATE/umu-installed" umu-launcher proton-package install || status=$?
+    distro_package_installed umu-launcher ||
+      fail "$(distro_install_error umu-launcher "$status" 'no se pudo instalar umu-launcher')"
     ((status == 0)) || fail 'no se pudo instalar umu-launcher'
   fi
   operation_progress 80 'Configurando los tipos de archivo'

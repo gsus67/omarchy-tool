@@ -45,7 +45,12 @@ cat >"$distro_dir/bin/rpm" <<'FAKE'
 #!/bin/bash
 printf '%s\n' "$*" >>"${TEST_RPM_LOG:?}"
 case "$*" in
-  '-q --quiet icoutils') [[ -f $TEST_RPM_PACKAGE ]] ;;
+  '-q --quiet icoutils')
+    case ${TEST_RPM_RESULT:-} in
+      killed) exit 137 ;;
+      database) printf 'error: cannot open Packages database in /usr/lib/sysimage/rpm\n' >&2; exit 1 ;;
+    esac
+    [[ -f $TEST_RPM_PACKAGE ]] ;;
   '-e icoutils')
     case ${TEST_RPM_RESULT:-} in
       required) printf 'error: Failed dependencies:\n\ticoutils is needed by (installed) example-1.0.x86_64\n' >&2; exit 1 ;;
@@ -68,6 +73,10 @@ check "distro: Fedora leaves an absent package alone" 'fedora_remove && [[ $(tai
 touch -- "$distro_dir/icoutils"
 check "distro: Fedora keeps a package others need" 'fedora_remove required 2>"$distro_dir/error" && [[ -e $distro_dir/icoutils ]] && grep -qF "otro paquete depende" "$distro_dir/error"'
 check "distro: other rpm errors fail" '! fedora_remove fatal 2>"$distro_dir/error" && grep -qF "can not open Packages database" "$distro_dir/error"'
+fedora_remove killed 2>/dev/null
+fedora_killed=$?
+check "distro: a failed rpm query is not an absent package" '[[ $fedora_killed == 137 && -e $distro_dir/icoutils ]]'
+check "distro: nor is an rpm error that exits with 1" '! fedora_remove database 2>"$distro_dir/error" && grep -qF "cannot open Packages database" "$distro_dir/error" && [[ $(tail -n1 "$distro_dir/rpm.log") == "-q --quiet icoutils" ]]'
 
 # The CLI and the panel: the name beside the title, unknown hides package work.
 check "distro: status names the distribution" '[[ $(OMARCHY_TOOL_OS_RELEASE="$distro_dir/fedora" "$tool" status | jq -r "[.platform.distro, .platform.distroName] | join(\"|\")") == "fedora|Fedora Linux 41 (Workstation Edition)" ]]'
