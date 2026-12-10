@@ -211,7 +211,7 @@ class PanelLayout(unittest.TestCase):
             "windows-disks", "usb-windows", "web-devices", "disk-tiles",
             "exe-icons", "exe-proton", "network-ip",
         })
-        self.assertRegex(panel, r'id: "usb-windows"[^\n]*hint: root\.onOmarchy \? '
+        self.assertRegex(panel, r'id: "usb-windows"[^\n]*hint: root\.onOmarchy && root\.compositor === "hyprland" \? '
                                 r'root\.t\("SUPER \+ ALT \+ U: devolver todo a Linux"\) : ""')
 
 

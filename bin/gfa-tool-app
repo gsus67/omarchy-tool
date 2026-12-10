@@ -6,6 +6,8 @@
 set -euo pipefail
 
 tool_dir=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.." && pwd)
+# shellcheck source=bin/platform.sh
+source "$tool_dir/bin/platform.sh"
 quickshell=${OMARCHY_TOOL_QUICKSHELL:-/usr/bin/quickshell}
 
 case ${1:-open} in
@@ -17,9 +19,8 @@ case ${1:-open} in
     ;;
 esac
 
-# A package installed during this login may have missed graphical-session.target.
-# The existing user service starts once and can keep watching with the app closed.
-if [[ -f $tool_dir/.packaged && -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+# A package installed during a Hyprland login may have missed graphical-session.target.
+if [[ -f $tool_dir/.packaged ]] && platform_hyprland; then
   systemctl --user start --no-block gfa-tool-session.service >/dev/null 2>&1 || :
 fi
 

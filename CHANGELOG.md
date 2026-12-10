@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.55
+
+- Fedora KDE Plasma (Wayland) has basic support. The launcher opens a standard Quickshell window with a requested size of 560 × 720. Hyprland window rules, shortcuts and live integrations are skipped on other desktops.
+- `gfa-tool status` reports `platform.compositor` as `hyprland`, `kde` or `other`. The panel shows a short notice outside Hyprland.
+
 ## 0.0.54
 
 - **.exe icons** and **Open .exe with Proton** install and uninstall on Fedora: `dnf` adds `icoutils` and `umu-launcher`, with no `multilib` step, and `rpm -e` removes them only if the module installed them. Arch works as before.

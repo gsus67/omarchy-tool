@@ -99,7 +99,7 @@ Scope {
     { id: "web-devices", tab: "omarchy", title: root.t("Periféricos en navegador"), source: "modules/WebDevices.qml", installable: true },
     { id: "windows-vm", tab: "windows", title: root.t("Máquina virtual de Windows"), source: "modules/WindowsVm.qml", switchable: false },
     { id: "windows-disks", tab: "windows", title: root.t("Discos en Windows"), source: "modules/WindowsDisks.qml", installable: true },
-    { id: "usb-windows", tab: "windows", title: root.t("Periféricos en Windows"), hint: root.onOmarchy ? root.t("SUPER + ALT + U: devolver todo a Linux") : "", source: "modules/UsbWindows.qml", installable: true }
+    { id: "usb-windows", tab: "windows", title: root.t("Periféricos en Windows"), hint: root.onOmarchy && root.compositor === "hyprland" ? root.t("SUPER + ALT + U: devolver todo a Linux") : "", source: "modules/UsbWindows.qml", installable: true }
   ]
 
   // Headings over the System tab list. Each lists its modules in the order
@@ -179,6 +179,7 @@ Scope {
 
   // Omarchy unless the backend says otherwise.
   readonly property bool onOmarchy: !(status && status.platform && status.platform.omarchy === false)
+  readonly property string compositor: (status && status.platform && status.platform.compositor) || ""
   // bin/distro.sh reads it once from os-release; shown beside the title.
   readonly property string distroName: status && status.platform && status.platform.distroName ? status.platform.distroName : ""
   readonly property bool distroUnsupported: !!(status && status.platform && status.platform.distro === "unknown")
@@ -460,6 +461,7 @@ Scope {
     id: panelWindow
     visible: true
     onClosed: root.close()
+    // Preferred size for the standard toplevel on any compositor.
     implicitWidth: 560
     implicitHeight: 720
     // Never narrower than the content minimum plus the panel padding.
@@ -568,6 +570,17 @@ Scope {
             PanelSeparator {
               foreground: root.contentForeground
               backdrop: root.contentBackground
+            }
+
+            Text {
+              id: compositorNotice
+              textFormat: Text.PlainText
+              visible: root.current === null && root.compositor !== "" && root.compositor !== "hyprland"
+              text: root.t("Los atajos y las reglas de ventana de Hyprland están desactivados.")
+              color: Commons.Color.readableBlend(root.contentForeground, root.contentBackground, 0.65)
+              font.pixelSize: Style.font.bodySmall
+              wrapMode: Text.Wrap
+              width: parent.width
             }
 
             // Modules that install packages are hidden on an unknown distribution.

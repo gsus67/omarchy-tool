@@ -21,13 +21,13 @@ del plugin y el nombre del paquete conservan el nombre antiguo.
 
 ## Requisitos
 
-- Omarchy con el sistema de plugins de Quickshell (`omarchy plugin`), o Arch
-  Linux puro con Hyprland (no hay soporte para otros compositores). Sin Omarchy
-  se ocultan **Plugins** y las entradas del menú de Omarchy.
+- Omarchy con el sistema de plugins de Quickshell (`omarchy plugin`), Arch
+  Linux puro con Hyprland o Fedora con Hyprland o KDE Plasma sobre Wayland.
+  Sin Omarchy se ocultan **Plugins** y las entradas del menú de Omarchy.
 - `jq`, `socat`, `acl` (`setfacl`), `polkit` (`pkexec`) y `udev`, incluidos en
   Omarchy. El paquete de Arch incluye estas dependencias y `hyprpolkitagent`.
-  Si polkit indica que falta un agente en la sesión gráfica, GFA Tool
-  arranca su servicio de usuario y reintenta una vez. **Iconos de .exe**
+  Si polkit indica que falta un agente en una sesión de Hyprland sin Omarchy,
+  GFA Tool arranca su servicio de usuario y reintenta una vez. **Iconos de .exe**
   instala `icoutils` si falta y usa `python3` del sistema.
 - **Abrir .exe con Proton** instala `umu-launcher` si falta y usa `xdg-mime`,
   `notify-send` y la sesión de usuario de systemd. En Arch necesita el
@@ -65,7 +65,7 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.54**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.55**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
@@ -127,8 +127,8 @@ ejecutar el desinstalador.
 
 ### Fedora (vista previa)
 
-Aún no hay paquete RPM. Instálalo desde un árbol clonado (Hyprland y
-Quickshell ya deben estar instalados):
+Aún no hay un paquete RPM de GFA Tool. Instálalo desde un árbol clonado tras
+instalar Quickshell. [Paquete de Quickshell en Fedora](https://packages.fedoraproject.org/pkgs/quickshell/quickshell/)
 
 ```
 sudo dnf install -y git jq socat acl polkit
@@ -138,12 +138,12 @@ bin/gfa-tool integrations   # añade la entrada al lanzador
 bin/gfa-tool-app            # abre la ventana
 ```
 
-En Fedora KDE (Plasma) la ventana debería abrirse como una ventana normal de
-Quickshell, porque solo se omiten las partes propias de Hyprland, pero no está
-probado: el compositor soportado sigue siendo Hyprland.
+Fedora KDE Plasma sobre Wayland tiene soporte básico. El lanzador de
+aplicaciones abre una ventana normal de Quickshell con un tamaño inicial
+solicitado de 560 × 720. En Plasma se omiten las reglas y los atajos de
+Hyprland. `gfa-tool status` indica `kde` en `platform.compositor`.
 
-Mientras el trabajo de Fedora no esté en `main`, clona la rama que lo incluye:
-`git clone -b feat/fedora-exe-proton-45 ...`. GFA Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
+GFA Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
 En Fedora y sus derivadas instala paquetes con `dnf` y los consulta y quita con
 `rpm` (`bin/distro/fedora.sh`; Docker es `moby-engine`). En una distribución
 que no conoce, oculta los módulos que instalan paquetes y el panel lo avisa.

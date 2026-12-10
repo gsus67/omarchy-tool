@@ -1,6 +1,7 @@
 [Desktop Entry]
 Name=GFA Tool
-Comment=Switchable system tools for Omarchy and Arch Linux
+Comment=System utilities
+Comment[es]=Utilidades del sistema
 Exec=gfa-tool-app
 Icon=preferences-system
 Terminal=false

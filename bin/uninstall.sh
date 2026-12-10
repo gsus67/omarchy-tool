@@ -197,7 +197,9 @@ mark="-- Added by gfa-tool: its window rule and keyboard shortcuts, loaded only 
 if [[ -f $hypr_dir/hyprland.lua ]] && grep -qF -e "$mark" -e "$HYPR_OLD_LOADER_MARK" -- "$hypr_dir/hyprland.lua"; then
   hypr_loader_remove "$hypr_dir/hyprland.lua" "$mark" gfa-tool.lua &&
     hypr_loader_remove "$hypr_dir/hyprland.lua" "$HYPR_OLD_LOADER_MARK" omarchy-tool.lua
-  [[ -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && hyprctl reload >/dev/null 2>&1 || true
+  if [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} && -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && command -v hyprctl >/dev/null; then
+    hyprctl reload >/dev/null 2>&1 || true
+  fi
 fi
 
 # Our Omarchy menu row (written by older `omarchy-tool apply`, tagged by its id).
