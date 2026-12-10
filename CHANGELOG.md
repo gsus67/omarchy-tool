@@ -4,6 +4,7 @@
 
 - Fedora KDE Plasma (Wayland) has basic support. The launcher opens a standard Quickshell window with a requested size of 560 × 720. Hyprland window rules, shortcuts and live integrations are skipped on other desktops.
 - `gfa-tool status` reports `platform.compositor` as `hyprland`, `kde` or `other`. The panel shows a short notice outside Hyprland.
+- **Open .exe with Proton** works on Fedora releases whose repositories lack `umu-launcher`: GFA Tool downloads the official 1.4.4 zipapp, checks its SHA-256 and installs it for your user only, without a password. Turning the module off removes it.
 
 ## 0.0.54
 

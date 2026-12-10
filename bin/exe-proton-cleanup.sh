@@ -26,6 +26,16 @@ if [[ -f $helper_dir/umu-installed && ! -L $helper_dir/umu-installed ]]; then
   source "$library_dir/system-helpers.sh"
   system_run proton-package remove --owned
 fi
+# The umu-launcher zipapp: its folder, and the umu-run the record names unless
+# someone replaced it. bin/modules/exe-proton.sh writes that mark.
+if [[ -f $helper_dir/umu-zipapp && ! -L $helper_dir/umu-zipapp ]]; then
+  IFS= read -r wrapper <"$helper_dir/umu-zipapp" || wrapper=''
+  if [[ $wrapper == /*/umu-run && -f $wrapper && ! -L $wrapper ]] &&
+    grep -qxF '# Added by gfa-tool: runs its own copy of umu-launcher.' -- "$wrapper"; then
+    rm -f -- "$wrapper"
+  fi
+  rm -rf -- "${helper_dir%/*}/umu"
+fi
 if [[ -e $helper_dir/defaults.json ]]; then
   python3 "$helper_dir/mime.py" remove "$helper_dir"
 fi

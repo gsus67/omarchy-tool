@@ -113,7 +113,7 @@ check "package: PKGBUILD version follows the manifest" \
   '[[ -n $pkgbuild_ver && $pkgbuild_ver == $(jq -r .version "$repo/manifest.json") ]]'
 check "package: PKGBUILD declares what the tool needs" \
   'bash -c '\''source "$1" && [[ $arch == any ]] || exit 1
-    for dep in quickshell jq polkit hyprland hyprpolkitagent glib2 chromium nautilus nautilus-python gtk4 libadwaita xdg-utils libnotify pacman-contrib gnome-keyring libsecret; do
+    for dep in quickshell jq polkit glib2 chromium nautilus nautilus-python gtk4 libadwaita xdg-utils libnotify pacman-contrib gnome-keyring libsecret; do
       [[ " ${depends[*]} " == *" $dep "* ]] || exit 1
     done'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: ships Windows VM helpers, page and optional packages" \

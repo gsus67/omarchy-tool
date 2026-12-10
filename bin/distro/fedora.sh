@@ -31,15 +31,17 @@ distro_package_ready() {
 }
 
 # repoquery succeeds and prints nothing when no enabled repository has the
-# package. If repoquery fails too (no network), the reason stays unknown.
+# package. If repoquery fails (no network), the reason stays unknown.
+distro_package_missing() {
+  local found
+  found=$(dnf -q repoquery "$(distro_package_name "$1")" </dev/null) && [[ -z $found ]]
+}
+
 distro_package_install() {
-  local package found status=0
-  package=$(distro_package_name "$1")
-  "${distro_install[@]}" "$package" || status=$?
+  local status=0
+  "${distro_install[@]}" "$(distro_package_name "$1")" || status=$?
   ((status != 0)) || return 0
-  if found=$(dnf -q repoquery "$package" </dev/null) && [[ -z $found ]]; then
-    return "$DISTRO_NOT_IN_REPOS"
-  fi
+  if distro_package_missing "$1"; then return "$DISTRO_NOT_IN_REPOS"; fi
   return "$status"
 }
 

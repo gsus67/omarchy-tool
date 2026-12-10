@@ -12,6 +12,9 @@
 #   distro_package_name <name>      this distribution's name for a package
 #   distro_package_ready <name>     whether the repositories can install it;
 #                                   prints the reason (a message key) if not
+#   distro_package_missing <name>   exit 0 only when it is certain that no
+#                                   enabled repository has it; may use the
+#                                   network, and needs no privileges
 #   distro_package_install <name>   installs it; returns DISTRO_NOT_IN_REPOS
 #                                   when no enabled repository has it
 #   distro_package_remove <name>    removes it, keeping it when another
@@ -116,6 +119,7 @@ distro_load() {
   distro_ssh_package=openssh distro_ssh_unit=sshd.service distro_firewalls=()
   distro_package_name() { printf '%s\n' "$1"; }
   distro_package_ready() { printf '%s\n' "$DISTRO_UNSUPPORTED"; return 1; }
+  distro_package_missing() { return 1; }
   distro_package_install() { return 1; }
   distro_package_remove() { return 0; }
   distro_supported || return 0
