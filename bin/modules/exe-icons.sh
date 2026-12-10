@@ -32,7 +32,7 @@ exe_icons_adoptable() {
 }
 
 exe_icons_apply() {
-  local adopt=false missing=false status=0
+  local adopt=false status=0
   local marker="$STATE_DIR/exe-icons.icoutils-installed" legacy_entry="$EXE_ICONS_THUMBNAILERS/exe.thumbnailer"
   local -a flags=()
   if exe_icons_enabled; then
@@ -41,14 +41,14 @@ exe_icons_apply() {
       adopt=true
       flags=(--adopt)
     fi
-    if ! exe_icons_installed || [[ $adopt == true ]]; then
-      distro_package_installed icoutils || missing=true
+    # The thumbnailer is useless without icoutils, so a missing one is repaired.
+    if ! exe_icons_installed || [[ $adopt == true ]] || ! distro_package_installed icoutils; then
+      # A package that is gone is no longer ours, even if it comes back.
+      distro_package_installed icoutils || rm -f -- "$marker"
       operation_progress - 'Instalando icoutils'
-      system_run exe-icons install "${flags[@]}" || status=$?
-      if [[ $missing == true ]] && distro_package_installed icoutils; then
-        system_mark_package "$marker" || fail 'no se pudieron instalar los iconos de .exe'
-      fi
-      ((status == 0)) || fail 'no se pudieron instalar los iconos de .exe'
+      system_run_install "$marker" icoutils exe-icons install "${flags[@]}" || status=$?
+      ((status == 0)) ||
+        fail "$(distro_install_error icoutils "$status" 'no se pudieron instalar los iconos de .exe')"
       if [[ $adopt == true && ! -e $EXE_ICONS_BIN/exe-thumbnailer ]] &&
          grep -qxF -- "Exec=$EXE_ICONS_BIN/exe-thumbnailer %i %o %s" "$legacy_entry"; then
         rm -f -- "$legacy_entry"
@@ -76,7 +76,7 @@ exe_icons_status() {
   local enabled=false applied=false
   exe_icons_enabled && enabled=true
   if [[ $enabled == true ]]; then
-    exe_icons_installed && applied=true
+    if exe_icons_installed && distro_package_installed icoutils; then applied=true; fi
   elif [[ ! -e $EXE_ICONS_FILE && ! -L $EXE_ICONS_FILE ]] &&
        ! system_package_owned "$STATE_DIR/exe-icons.icoutils-installed"; then
     applied=true

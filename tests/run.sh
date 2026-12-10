@@ -493,6 +493,13 @@ case "$*" in
     exit 1 ;;
   '-S --needed --noconfirm icoutils')
     [[ ${OMARCHY_TOOL_TEST_PACMAN_FAIL:-} != install ]] || exit 1
+    # Another process installed it after Tool looked.
+    if [[ ${OMARCHY_TOOL_TEST_PACMAN_FAIL:-} == race ]]; then
+      touch "$OMARCHY_TOOL_TEST_ICOUTILS"
+      printf 'warning: icoutils-1.0-1 is up to date -- skipping\n' >&2
+      printf ' there is nothing to do\n'
+      exit 0
+    fi
     echo "$*" >>"$OMARCHY_TOOL_TEST_PACMAN_LOG"
     touch "$OMARCHY_TOOL_TEST_ICOUTILS" ;;
   '-R --noconfirm icoutils')
@@ -590,6 +597,8 @@ touch "$OMARCHY_TOOL_TEST_ICOUTILS"
 check "exe-icons does not claim a pre-existing package" '[[ ! -e $OMARCHY_TOOL_STATE_DIR/exe-icons.icoutils-installed ]]'
 "$tool" exe-icons disable
 check "exe-icons leaves a pre-existing package installed" '[[ -e $OMARCHY_TOOL_TEST_ICOUTILS ]]'
+rm -f "$OMARCHY_TOOL_TEST_ICOUTILS"
+check "exe-icons does not claim a package another process installs meanwhile" 'OMARCHY_TOOL_TEST_PACMAN_FAIL=race "$tool" exe-icons enable >/dev/null 2>&1 && [[ $(ei .applied) == true && ! -e $OMARCHY_TOOL_STATE_DIR/exe-icons.icoutils-installed ]] && "$tool" exe-icons disable && [[ -e $OMARCHY_TOOL_TEST_ICOUTILS ]]'
 
 # Original manual setup, deliberately byte-for-byte identical to the supplied
 # references. Modified or incomplete installations must never be adopted.
@@ -659,6 +668,9 @@ source "$repo/tests/cleanup.sh"
 # Distribution detection from fake os-release files, and Fedora's commands.
 # shellcheck source=tests/distro.sh
 source "$repo/tests/distro.sh"
+# .exe icons and Proton on Fedora, with fake dnf and rpm.
+# shellcheck source=tests/exe-fedora.sh
+source "$repo/tests/exe-fedora.sh"
 # The SSH port module, with fake systemctl, ss, sshd and firewalls.
 # shellcheck source=tests/ssh-port.sh
 source "$repo/tests/ssh-port.sh"

@@ -12,6 +12,8 @@
 #   distro_package_name <name>      this distribution's name for a package
 #   distro_package_ready <name>     whether the repositories can install it;
 #                                   prints the reason (a message key) if not
+#   distro_package_install <name>   installs it; returns DISTRO_NOT_IN_REPOS
+#                                   when no enabled repository has it
 #   distro_package_remove <name>    removes it, keeping it when another
 #                                   package depends on it
 #   distro_ssh_package              the package with the SSH server
@@ -28,6 +30,14 @@ DISTRO_UNSUPPORTED_GENERIC='Distribución no compatible. Las funciones que insta
 DISTRO_UNSUPPORTED_OSTREE='Sistema inmutable (ostree) no compatible. Las funciones que instalan paquetes están desactivadas.'
 # This system's notice (a message key); distro_detect picks it.
 DISTRO_UNSUPPORTED=$DISTRO_UNSUPPORTED_GENERIC
+# The helpers exit with this status (EX_UNAVAILABLE in sysexits.h) so that the
+# user's side can tell a missing package from any other failure.
+DISTRO_NOT_IN_REPOS=69
+# The helpers print this and a package's name, on a line of their own, when
+# their own transaction installed it (system_package_install). The user's side
+# records ownership from that line alone (system_run_install).
+# shellcheck disable=SC2034 # Read by the files that source this one.
+DISTRO_INSTALLED_REPORT='gfa-package: installed'
 
 # distro_word <word> <list>: whether <word> is one of the words in <list>.
 distro_word() {
@@ -106,6 +116,7 @@ distro_load() {
   distro_ssh_package=openssh distro_ssh_unit=sshd.service distro_firewalls=()
   distro_package_name() { printf '%s\n' "$1"; }
   distro_package_ready() { printf '%s\n' "$DISTRO_UNSUPPORTED"; return 1; }
+  distro_package_install() { return 1; }
   distro_package_remove() { return 0; }
   distro_supported || return 0
   if [[ -f $dir/distro/$DISTRO_ID.sh ]]; then
@@ -159,4 +170,15 @@ distro_firewall_stamp() {
 # distro_package_installed <name>: whether this distribution has it installed.
 distro_package_installed() {
   "${distro_query[@]}" "$(distro_package_name "$1")" >/dev/null 2>&1
+}
+
+# distro_install_error <name> <status> <message>: why installing <name> ended
+# with <status>, translated; <message> unless the repositories lack it.
+distro_install_error() {
+  if [[ $2 == "$DISTRO_NOT_IN_REPOS" ]]; then
+    tool_text 'Los repositorios habilitados de %1 no tienen el paquete %2. Revisa los repositorios y vuelve a intentarlo.' \
+      "$DISTRO_NAME" "$(distro_package_name "$1")"
+  else
+    tool_text "$3"
+  fi
 }

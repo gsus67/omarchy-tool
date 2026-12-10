@@ -36,6 +36,10 @@ distro_package_ready() {
   fi
 }
 
+distro_package_install() {
+  "${distro_install[@]}" "$(distro_package_name "$1")"
+}
+
 distro_package_remove() {
   local package=$1 output status
   if output=$(LC_ALL=C "${distro_owned_query[@]}" "$package" 2>&1); then

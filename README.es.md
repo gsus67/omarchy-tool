@@ -29,9 +29,10 @@ del plugin y el nombre del paquete conservan el nombre antiguo.
   Si polkit indica que falta un agente en la sesión gráfica, GFA Tool
   arranca su servicio de usuario y reintenta una vez. **Iconos de .exe**
   instala `icoutils` si falta y usa `python3` del sistema.
-- **Abrir .exe con Proton** necesita el repositorio `multilib` habilitado. Instala
-  `umu-launcher` si falta y usa `xdg-mime`, `notify-send` y la sesión de usuario
-  de systemd. Nunca modifica `pacman.conf`.
+- **Abrir .exe con Proton** instala `umu-launcher` si falta y usa `xdg-mime`,
+  `notify-send` y la sesión de usuario de systemd. En Arch necesita el
+  repositorio `multilib` habilitado y nunca modifica `pacman.conf`. En Fedora lo
+  instala `dnf` y no hay `multilib` que habilitar.
 - En Omarchy, los módulos de **Windows** usan la VM instalada desde su menú.
   En Arch puro, instálala desde **Windows › Máquina virtual de Windows**.
 - Los cambios en archivos de root piden contraseña con `pkexec`. La primera
@@ -64,7 +65,7 @@ independiente.
 
 ### Arch Linux puro (Hyprland)
 
-Este árbol compila la versión **0.0.53**. Clona el repositorio para compilar
+Este árbol compila la versión **0.0.54**. Clona el repositorio para compilar
 e instalar la versión de su rama predeterminada.
 
 ```bash
@@ -126,13 +127,32 @@ ejecutar el desinstalador.
 
 ### Fedora (vista previa)
 
-Aún no hay paquete RPM. Ejecútalo desde un árbol clonado con Hyprland y
-Quickshell instalados: `bin/gfa-tool-app` abre la ventana y
-`bin/gfa-tool integrations` añade la entrada al lanzador de aplicaciones. GFA
-Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
+Aún no hay paquete RPM. Instálalo desde un árbol clonado (Hyprland y
+Quickshell ya deben estar instalados):
+
+```
+sudo dnf install -y git jq socat acl polkit
+git clone https://github.com/gsus67/gfa-tool ~/gfa-tool
+cd ~/gfa-tool
+bin/gfa-tool integrations   # añade la entrada al lanzador
+bin/gfa-tool-app            # abre la ventana
+```
+
+En Fedora KDE (Plasma) la ventana debería abrirse como una ventana normal de
+Quickshell, porque solo se omiten las partes propias de Hyprland, pero no está
+probado: el compositor soportado sigue siendo Hyprland.
+
+Mientras el trabajo de Fedora no esté en `main`, clona la rama que lo incluye:
+`git clone -b feat/fedora-exe-proton-45 ...`. GFA Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
 En Fedora y sus derivadas instala paquetes con `dnf` y los consulta y quita con
 `rpm` (`bin/distro/fedora.sh`; Docker es `moby-engine`). En una distribución
 que no conoce, oculta los módulos que instalan paquetes y el panel lo avisa.
+
+**Iconos de .exe** y **Abrir .exe con Proton** se instalan y desinstalan en
+Fedora igual que en Arch: `dnf install -y` añade `icoutils` o `umu-launcher` solo
+si falta, y `rpm -e` lo quita solo si lo instaló el módulo y ningún otro paquete
+lo necesita. Si tus repositorios habilitados no tienen el paquete, el error dice
+cuál es; GFA Tool nunca añade repositorios.
 
 ## Abrir la app
 
@@ -431,9 +451,11 @@ a `umu-launcher` al retirar el módulo de Proton o desinstalar Tool.
 
 En la pestaña **Sistema**, abre programas de Windows (`.exe`/`.msi`) con doble
 clic para ejecutarlos con GE-Proton mediante `umu-run`. Al activar, instala
-`umu-launcher` con `pacman -S --needed --noconfirm umu-launcher` en una sola
-petición de `pkexec` solo si falta. Si `multilib` está deshabilitado, muestra
-un error sin modificar `pacman.conf`. Un paquete previo nunca se elimina.
+`umu-launcher` en una sola petición de `pkexec` solo si falta, con
+`pacman -S --needed --noconfirm umu-launcher` en Arch o
+`dnf install -y umu-launcher` en Fedora. En Arch, si `multilib` está
+deshabilitado, muestra un error sin modificar `pacman.conf`. Un paquete previo
+nunca se elimina.
 
 El `bin/run-exe.sh` versionado se instala como ejecutable del usuario en
 `~/.local/share/gfa-tool/exe-proton/run-exe`. Tras actualizar, reaplica el

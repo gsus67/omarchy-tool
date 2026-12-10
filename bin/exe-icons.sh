@@ -46,7 +46,7 @@ case ${1:-} in
     [[ $# == 1 || ( $# == 2 && $2 == --adopt ) ]] || exit 1
     if ! distro_package_installed icoutils; then
       distro_require exe-icons
-      "${distro_install[@]}" "$(distro_package_name icoutils)"
+      system_package_install icoutils
     fi
     mkdir -p -- "$bin_dir"
     scratch=$(mktemp -d -- "$bin_dir/.omarchy-tool.XXXXXX")

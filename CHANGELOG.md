@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.54
+
+- **.exe icons** and **Open .exe with Proton** install and uninstall on Fedora: `dnf` adds `icoutils` and `umu-launcher`, with no `multilib` step, and `rpm -e` removes them only if the module installed them. Arch works as before.
+- If the enabled Fedora repositories do not have a package, the error names it, in English or Spanish, instead of a generic failure. GFA Tool never adds repositories.
+- Both modules claim a package only when their own transaction installed it, so one that another process installs at the same time is never removed. On Fedora, a failed `rpm` query no longer counts as a missing package.
+- **.exe icons** notices when `icoutils` is missing and installs it again.
+- New tests in `tests/exe-fedora.sh` cover installing, uninstalling and `dnf`/`rpm` failures with fake commands.
+
 ## 0.0.53
 
 - Long operations show a compact progress strip (#39): a 4 px bar under the page and one line with the current step, the percent when it is known and the elapsed time. Without a percent the bar sweeps (indeterminate). No popup: it takes no focus or clicks, so the keyboard, Esc and the back button keep working.

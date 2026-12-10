@@ -37,9 +37,10 @@ paths stay the same so existing shortcuts keep working.
   GFA Tool starts the agent's user service and retries once.
   The **.exe icons** module installs `icoutils`
   if it is missing; its cache cleanup uses the system's `python3`.
-- **Open .exe with Proton** needs the `multilib` repository enabled. It installs
-  `umu-launcher` if missing and uses `xdg-mime`, `notify-send` and the systemd
-  user session. It never edits `pacman.conf`.
+- **Open .exe with Proton** installs `umu-launcher` if missing and uses
+  `xdg-mime`, `notify-send` and the systemd user session. On Arch it needs the
+  `multilib` repository enabled and never edits `pacman.conf`. On Fedora `dnf`
+  installs it and there is no `multilib` to enable.
 - On Omarchy, the **Windows** modules use the VM installed from the Omarchy
   menu. On plain Arch, install it from **Windows › Windows VM**.
 - Actions that change files owned by root ask for your password through
@@ -74,7 +75,7 @@ window.
 
 ### Plain Arch Linux (Hyprland)
 
-This checkout builds version **0.0.53**. Clone the repository to build and
+This checkout builds version **0.0.54**. Clone the repository to build and
 install the version on its default branch.
 
 ```bash
@@ -134,14 +135,34 @@ changes and Windows shares may remain. Reinstall GFA Tool, run
 
 ### Fedora (preview)
 
-There is no RPM package yet. Run it from a checkout with Hyprland and
-Quickshell installed: `bin/gfa-tool-app` opens the window, and
-`bin/gfa-tool integrations` adds the app launcher entry. GFA Tool reads
+There is no RPM package yet. Install from a checkout (Hyprland and Quickshell
+must already be installed):
+
+```
+sudo dnf install -y git jq socat acl polkit
+git clone https://github.com/gsus67/gfa-tool ~/gfa-tool
+cd ~/gfa-tool
+bin/gfa-tool integrations   # adds the app launcher entry
+bin/gfa-tool-app            # opens the window
+```
+
+On Fedora KDE (Plasma) the window should open as a normal Quickshell window
+because only the Hyprland-specific parts are skipped, but this is untested: the
+supported compositor is still Hyprland.
+
+Until the Fedora work is merged into `main`, clone the branch with it:
+`git clone -b feat/fedora-exe-proton-45 ...`. GFA Tool reads
 `/etc/os-release` once and shows the distribution beside its title. On Fedora
 and its derivatives it installs packages with `dnf` and checks and removes them
 with `rpm` (`bin/distro/fedora.sh`; Docker is `moby-engine`). On a distribution
 it does not know, the modules that install packages are hidden and the panel
 says so.
+
+**.exe icons** and **Open .exe with Proton** install and uninstall on Fedora as
+on Arch: `dnf install -y` adds `icoutils` or `umu-launcher` only if missing, and
+`rpm -e` removes it only if the module installed it and no other package needs
+it. If your enabled repositories do not have the package, the error names it;
+GFA Tool never adds repositories.
 
 ## Open the app
 
@@ -428,10 +449,12 @@ already installed or that another package depends on. The same rule applies to
 ### Open .exe with Proton
 
 In the **System** tab, double-click Windows programs (`.exe`/`.msi`) to run
-with GE-Proton through `umu-run`. Enabling installs `umu-launcher` with
-`pacman -S --needed --noconfirm umu-launcher` in one `pkexec` prompt only when
-missing. If `multilib` is disabled, it reports an error without changing
-`pacman.conf`. A pre-existing package is never removed.
+with GE-Proton through `umu-run`. Enabling installs `umu-launcher` in one
+`pkexec` prompt only when missing, with
+`pacman -S --needed --noconfirm umu-launcher` on Arch or
+`dnf install -y umu-launcher` on Fedora. On Arch, if `multilib` is disabled, it
+reports an error without changing `pacman.conf`. A pre-existing package is never
+removed.
 
 The versioned `bin/run-exe.sh` is installed as a user-owned executable at
 `~/.local/share/gfa-tool/exe-proton/run-exe`. After an update, reapply the
