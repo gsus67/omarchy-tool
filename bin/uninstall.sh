@@ -125,11 +125,15 @@ if [[ $own_vm == true || -f $state_dir/windows-vm.secret-stored ]] && ! windows_
 fi
 if system_package_owned "$state_dir/exe-icons.icoutils-installed"; then flags+=(--owned-icoutils); fi
 if system_package_owned "$state_dir/exe-proton/umu-installed"; then flags+=(--owned-umu); fi
+for library in "$state_dir"/exe-proton/libraries/*; do
+  if system_package_owned "$library"; then flags+=("--owned-library=${library##*/}"); fi
+done
 if [[ -e $sys || -L $sys || -f $state_dir/compose.applied || -f $state_dir/windows-disks.applied ||
       -e $webhid_rules || -e $exe_bin || -L $exe_bin || ${#flags[@]} != 0 ]]; then
   system_run uninstall "${flags[@]}" || exit "$?"
   rm -f -- "$state_dir/compose.applied" "$state_dir/windows-disks.applied" \
     "$state_dir/exe-icons.icoutils-installed" "$state_dir/exe-proton/umu-installed" || exit 1
+  rm -rf -- "$state_dir/exe-proton/libraries" || exit 1
 fi
 
 if [[ $own_vm == true || -f $vm_desktop ]]; then
