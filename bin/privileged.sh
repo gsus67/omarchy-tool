@@ -46,6 +46,7 @@ privileged_missing_agent() {
 privileged_command() {
   local runner=/usr/bin/pkexec
   local on_omarchy=false
+  local hypr_config="${OMARCHY_TOOL_HYPR_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/hypr}/hyprland.lua"
   local privileged_temp privileged_child='' privileged_signal=0 previous_traps rc attempt
   PRIVILEGED_ERROR=''
   if ((EUID != 0)) && [[ -v OMARCHY_TOOL_PRIV ]]; then
@@ -76,7 +77,8 @@ privileged_command() {
     wait "$privileged_child" || rc=$?
     privileged_child=''
     if ((privileged_signal != 0)); then break; fi
-    if [[ $attempt != first || $on_omarchy == true || -z ${WAYLAND_DISPLAY:-} ]] ||
+    if [[ $attempt != first || $on_omarchy == true || -z ${WAYLAND_DISPLAY:-} ||
+          ( -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && ! -f $hypr_config ) ]] ||
        ! privileged_missing_agent "$rc" "$privileged_temp/stderr" "$on_omarchy"; then
       break
     fi
@@ -92,6 +94,8 @@ privileged_command() {
   if privileged_missing_agent "$rc" "$privileged_temp/stderr" "$on_omarchy"; then
     if [[ $on_omarchy == true ]]; then
       PRIVILEGED_ERROR='Falta un agente de polkit: instala y arranca hyprpolkitagent'
+    elif [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} && ! -f $hypr_config ]]; then
+      PRIVILEGED_ERROR='Falta un agente de polkit. Vuelve a iniciar tu sesión gráfica e inténtalo de nuevo.'
     else
       PRIVILEGED_ERROR='Falta un agente de polkit. Inicia de nuevo tu sesión gráfica o arranca hyprpolkitagent.service con systemctl --user start hyprpolkitagent.service y vuelve a intentarlo.'
     fi

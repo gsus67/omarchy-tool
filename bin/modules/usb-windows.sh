@@ -268,7 +268,7 @@ usb_windows_rdp_open() {
 # Open viewer windows (noVNC web app). Never real windows under tests.
 usb_windows_viewer_windows() {
   [[ $COMPOSE_FILE != "$WINDOWS_VM_COMPOSE" ]] || return 0
-  [[ -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && command -v hyprctl >/dev/null || return 0
+  platform_hyprland && [[ -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && command -v hyprctl >/dev/null || return 0
   hyprctl clients -j 2>/dev/null | jq -r '.[] | select(.class | startswith("chrome-127.0.0.1__")) | .address'
 }
 

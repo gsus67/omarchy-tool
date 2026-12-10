@@ -268,7 +268,12 @@ hypr_window_rule() {
   printf '%s\n' 'pcall(function() hl.window_rule({ match = { title = "^GFA Tool$" }, float = true, size = { 560, 720 } }) end)'
 }
 
+hypr_integration_available() {
+  platform_hyprland || [[ -f $HYPR_DIR/hyprland.lua ]]
+}
+
 hotkeys_sync() {
+  hypr_integration_available || return 0
   local file="$HYPR_DIR/gfa-tool.lua" main="$HYPR_DIR/hyprland.lua" lines='' name fn before after
   for name in $(module_names); do
     fn=$(module_fn "$name" hotkeys)
@@ -294,7 +299,7 @@ hotkeys_sync() {
   fi
   after=$({ cat -- "$file" "$HYPR_DIR/omarchy-tool.lua" "$main" 2>/dev/null || :; } | cksum)
 
-  if [[ $before != "$after" && -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && command -v hyprctl >/dev/null; then
+  if [[ $before != "$after" && -z ${OMARCHY_TOOL_HYPR_DIR:-} ]] && platform_hyprland && command -v hyprctl >/dev/null; then
     hyprctl reload >/dev/null 2>&1 || true
   fi
 }
@@ -338,12 +343,12 @@ cmd_status() {
   platform_omarchy && omarchy=true
   jq -n --arg version "$TOOL_VERSION" --arg language "$TOOL_LANGUAGE" --argjson labels "$(tool_catalog)" \
     --arg uninstaller "$STATE_DIR/uninstall.sh" --argjson modules "$json" \
-    --argjson omarchy "$omarchy" --arg install "$(platform_install)" \
+    --argjson omarchy "$omarchy" --arg install "$(platform_install)" --arg compositor "$(platform_compositor)" \
     --arg distro "$DISTRO_ID" --arg distroName "$DISTRO_NAME" --arg distroNotice "$DISTRO_UNSUPPORTED" '
     def t($source): $labels[$source] // $source;
     def counttext($source; $n): t($source) | sub("%1"; ($n | tostring));
     {version: $version, language: $language, uninstaller: $uninstaller,
-     platform: {omarchy: $omarchy, install: $install, distro: $distro, distroName: $distroName,
+     platform: {omarchy: $omarchy, install: $install, compositor: $compositor, distro: $distro, distroName: $distroName,
                distroNotice: (if $distro == "unknown" then $distroNotice else "" end)},
      modules: $modules}
     | .modules |= with_entries(
@@ -440,7 +445,7 @@ install_app_entry() {
   tmp=$(mktemp "$APPLICATIONS_DIR/.gfa-tool.desktop.XXXXXX")
   {
     printf '%s\n' '[Desktop Entry]' 'Name=GFA Tool'
-    printf '%s\n' 'Comment=Switchable system tools for Omarchy'
+    printf '%s\n' 'Comment=System utilities' 'Comment[es]=Utilidades del sistema'
     printf 'Exec="%s"\n' "$launcher"
     printf '%s\n' 'Icon=preferences-system' 'Terminal=false' 'Type=Application'
     printf '%s\n' 'Categories=System;Utility;' 'StartupNotify=true'
@@ -450,6 +455,7 @@ install_app_entry() {
 }
 
 menu_entry_remove() {
+  hypr_integration_available || return 0
   [[ -f $MENU_FILE ]] || return 0
   sed -i '/^  "omarchy-tool": {.*omarchy-shell omarchy-tool toggle/d' "$MENU_FILE"
 }

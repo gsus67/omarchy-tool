@@ -120,11 +120,12 @@ case $action in
   ssh-port) helper=ssh-port.sh ;;
   reinstall) (($# == 0)); exit ;;
   uninstall)
-    icons=() proton=false vm_data="" keep_helpers=false
+    icons=() proton=() vm_data="" keep_helpers=false
     for flag in "$@"; do
       case $flag in
         --owned-icoutils) icons=(--owned) ;;
-        --owned-umu) proton=true ;;
+        --owned-umu) proton+=(--owned) ;;
+        --owned-library=*) proton+=("--library=${flag#*=}") ;;
         --vm-keep-data) vm_data=--keep-data ;;
         --vm-delete-data) vm_data=--delete-data ;;
         *) root_fail 'Invalid uninstall option.' ;;
@@ -153,8 +154,8 @@ case $action in
       printf 'gfa-tool: %s\n' "$(tool_text 'No se pudo cerrar el puerto SSH. Quita a mano su regla del cortafuegos y para sshd si no lo usas.')" >&2
     fi
     root_helper exe-icons.sh remove "${icons[@]}"
-    if [[ $proton == true ]]; then
-      root_helper exe-proton.sh remove --owned
+    if ((${#proton[@]} > 0)); then
+      root_helper exe-proton.sh remove "${proton[@]}"
     fi
     if [[ $keep_helpers == false ]]; then rm -rf -- "$sys"; fi
     exit

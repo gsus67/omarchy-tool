@@ -4,18 +4,20 @@
 # The package keeps its old name: it installs gfa-tool and the old commands.
 
 pkgname=omarchy-tool
-pkgver=0.0.54
+pkgver=0.0.56
 pkgrel=1
-pkgdesc='GFA Tool: switchable system tools for Omarchy and Arch Linux (Hyprland)'
+pkgdesc='GFA Tool: switchable system tools for Omarchy, Arch and Fedora (Quickshell)'
 arch=(any)
 url='https://github.com/gsus67/gfa-tool'
 license=(MIT)
 depends=(
-  bash coreutils jq quickshell polkit hyprpolkitagent socat acl systemd hyprland
+  bash coreutils jq quickshell polkit socat acl systemd
   python util-linux glib2 chromium nautilus nautilus-python gtk4 libadwaita
   xdg-utils libnotify pacman-contrib iproute2 gnome-keyring libsecret
 )
 optdepends=(
+  'hyprland: Hyprland session (window rules, shortcuts)'
+  'hyprpolkitagent: polkit agent on Hyprland'
   'networkmanager: network-ip'
   'openssh: ssh-port'
   'icoutils: exe-icons'

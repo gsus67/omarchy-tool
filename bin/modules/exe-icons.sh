@@ -46,7 +46,7 @@ exe_icons_apply() {
       # A package that is gone is no longer ours, even if it comes back.
       distro_package_installed icoutils || rm -f -- "$marker"
       operation_progress - 'Instalando icoutils'
-      system_run_install "$marker" icoutils exe-icons install "${flags[@]}" || status=$?
+      system_run_install "$marker" icoutils -- exe-icons install "${flags[@]}" || status=$?
       ((status == 0)) ||
         fail "$(distro_install_error icoutils "$status" 'no se pudieron instalar los iconos de .exe')"
       if [[ $adopt == true && ! -e $EXE_ICONS_BIN/exe-thumbnailer ]] &&

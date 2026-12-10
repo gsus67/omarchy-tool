@@ -7,6 +7,8 @@ source "$helper_dir/../i18n.sh"
 export WINEPREFIX="${WINEPREFIX:-$HOME/.local/share/umu/default}"
 export GAMEID="${GAMEID:-umu-default}"
 export PROTONPATH="${PROTONPATH:-GE-Proton}"
+# Without a package, the module puts umu-run here. Last, so a package wins.
+export PATH="$PATH:$HOME/.local/bin"
 [[ -n ${1:-} ]] || exit 1
 file=$(realpath -m -- "$1")
 cd -- "$(dirname -- "$file")" || exit 1

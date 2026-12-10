@@ -15,7 +15,13 @@ if [[ -f $helper_dir/queued ]]; then
     systemctl --user stop omarchy-tool-exe-proton-prepare.service
   fi
 fi
-if [[ -f $helper_dir/umu-installed && ! -L $helper_dir/umu-installed ]]; then
+# The packages the module installed: umu-launcher, and one file per library.
+owned=()
+if [[ -f $helper_dir/umu-installed && ! -L $helper_dir/umu-installed ]]; then owned+=(--owned); fi
+for library in "$helper_dir"/libraries/*; do
+  if [[ -f $library && ! -L $library ]]; then owned+=("--library=${library##*/}"); fi
+done
+if ((${#owned[@]} > 0)); then
   # shellcheck source=/dev/null
   source "$library_dir/i18n.sh"
   # shellcheck source=/dev/null
@@ -24,7 +30,17 @@ if [[ -f $helper_dir/umu-installed && ! -L $helper_dir/umu-installed ]]; then
   source "$library_dir/system-trust.sh"
   # shellcheck source=/dev/null
   source "$library_dir/system-helpers.sh"
-  system_run proton-package remove --owned
+  system_run proton-package remove "${owned[@]}"
+fi
+# The umu-launcher zipapp: its folder, and the umu-run the record names unless
+# someone replaced it. bin/modules/exe-proton.sh writes that mark.
+if [[ -f $helper_dir/umu-zipapp && ! -L $helper_dir/umu-zipapp ]]; then
+  IFS= read -r wrapper <"$helper_dir/umu-zipapp" || wrapper=''
+  if [[ $wrapper == /*/umu-run && -f $wrapper && ! -L $wrapper ]] &&
+    grep -qxF '# Added by gfa-tool: runs its own copy of umu-launcher.' -- "$wrapper"; then
+    rm -f -- "$wrapper"
+  fi
+  rm -rf -- "${helper_dir%/*}/umu"
 fi
 if [[ -e $helper_dir/defaults.json ]]; then
   python3 "$helper_dir/mime.py" remove "$helper_dir"

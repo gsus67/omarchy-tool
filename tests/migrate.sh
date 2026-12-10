@@ -154,6 +154,7 @@ check "both aliases exec the new commands" \
 new_home hypr
 hypr="$cfg/hypr"
 mkdir -p "$hypr"
+printf '%s\n' '{' '  "omarchy-tool": {"command": "omarchy-shell omarchy-tool toggle"},' '  "keep": {}' '}' >"$work/hypr-menu.jsonc"
 old_mark="-- Added by omarchy-tool: keyboard shortcuts of its features, loaded only while they exist."
 {
   printf '%s\n' '-- my config' 'require("hypr.bindings")'
@@ -162,23 +163,28 @@ old_mark="-- Added by omarchy-tool: keyboard shortcuts of its features, loaded o
   printf '%s\n' '-- my last line'
 } >"$hypr/hyprland.lua"
 printf '%s\n' '-- Written by omarchy-tool.' 'o.bind("SUPER + ALT + U", "old", "x")' >"$hypr/omarchy-tool.lua"
-hypr_run() { OMARCHY_TOOL_OMARCHY="$work/bin/fake-omarchy" OMARCHY_TOOL_HYPR_DIR="$hypr" "$repo/bin/gfa-tool" integrations; }
-hypr_run
+hypr_run() {
+  env -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_CURRENT_DESKTOP "$@" OMARCHY_TOOL_HYPR_DIR= \
+    OMARCHY_TOOL_MENU_FILE="$work/hypr-menu.jsonc" "$repo/bin/gfa-tool" integrations
+}
+hypr_run OMARCHY_TOOL_OMARCHY="$work/bin/fake-omarchy"
 rule='pcall(function() hl.window_rule({ match = { title = "^GFA Tool$" }, float = true, size = { 560, 720 } }) end)'
 check "the old shortcut file and its loader go" \
   '[[ ! -e $hypr/omarchy-tool.lua ]] && ! grep -qF "omarchy-tool" "$hypr/hyprland.lua"'
+check "the old menu entry goes without a Hyprland session" \
+  '[[ $(<"$work/hypr-menu.jsonc") == $(printf "%s\n" "{" "  \"keep\": {}" "}") ]]'
 check "every other line of hyprland.lua stays" \
   '[[ $(grep -vF -e "gfa-tool" "$hypr/hyprland.lua" | grep -v "^$") == $(printf "%s\n" "-- my config" "require(\"hypr.bindings\")" "-- my last line") ]]'
 check "gfa-tool.lua has the 560x720 floating rule" 'grep -qxF -- "$rule" "$hypr/gfa-tool.lua"'
 check "the new loader is added once" '[[ $(grep -c "/hypr/gfa-tool.lua" "$hypr/hyprland.lua") == 1 ]]'
 before=$(snapshot "$hypr")
-hypr_run
+hypr_run OMARCHY_TOOL_OMARCHY="$work/bin/fake-omarchy"
 check "running it again changes nothing" '[[ $(snapshot "$hypr") == "$before" ]]'
-check "a test Hyprland dir never reloads the real session" '[[ ! -e $work/hyprctl.log ]]'
 # Plain Arch: no rule, so no file and no loader.
-OMARCHY_TOOL_HYPR_DIR="$hypr" "$repo/bin/gfa-tool" integrations
+hypr_run OMARCHY_TOOL_OMARCHY="$work/no-omarchy"
 check "without Omarchy the rule and its loader go" \
   '[[ ! -e $hypr/gfa-tool.lua ]] && [[ $(grep -v "^$" "$hypr/hyprland.lua") == $(printf "%s\n" "-- my config" "require(\"hypr.bindings\")" "-- my last line") ]]'
+check "offline integration never calls hyprctl" '[[ ! -e $work/hyprctl.log ]]'
 
 # 11. hyprland.lua is a link (dotfiles): the loader goes from the real file,
 # the link stays a link and the real file keeps its mode.

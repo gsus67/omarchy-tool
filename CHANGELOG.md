@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.0.56
+
+- **Open .exe with Proton** works on Fedora releases whose repositories lack `umu-launcher`: GFA Tool downloads the official 1.4.4 zipapp, checks its SHA-256 and installs it for your user only, without a password. Turning the module off removes it.
+- On Fedora, the same module also installs the 32-bit Vulkan, Mesa, TLS, X11, sound and font libraries Windows games need, in the same `dnf` transaction. Turning it off removes only the ones it installed and no other package needs.
+
+## 0.0.55
+
+- Fedora KDE Plasma (Wayland) has basic support. The launcher opens a standard Quickshell window with a requested size of 560 × 720. Hyprland window rules, shortcuts and live integrations are skipped on other desktops.
+- `gfa-tool status` reports `platform.compositor` as `hyprland`, `kde` or `other`. The panel shows a short notice outside Hyprland.
+
 ## 0.0.54
 
 - **.exe icons** and **Open .exe with Proton** install and uninstall on Fedora: `dnf` adds `icoutils` and `umu-launcher`, with no `multilib` step, and `rpm -e` removes them only if the module installed them. Arch works as before.

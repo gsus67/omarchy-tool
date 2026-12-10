@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Sourced by tests/run.sh. Plain Arch with Hyprland: no omarchy command, no
 # Windows VM, optional nmcli, and the desktop's own notify-send. arch_run runs a
-# command in that profile, inside its own throwaway config, state and hypr.
+# command in that profile. kde_run simulates Fedora Plasma with its own home.
 # Check expressions expand through eval, so their variables look unused.
 # shellcheck disable=SC2016,SC2034,SC2154
 
@@ -25,6 +25,16 @@ arch_run() {
     OMARCHY_TOOL_STATE_DIR="$work/arch/state" OMARCHY_TOOL_APPLICATIONS_DIR="$work/arch/apps" \
     OMARCHY_TOOL_HYPR_DIR="$work/arch/hypr" OMARCHY_TOOL_WINDOWS_SHARED="$work/arch/Windows" "$@"
 }
+kde_run() {
+  env -u HYPRLAND_INSTANCE_SIGNATURE PATH="$arch_path" XDG_CURRENT_DESKTOP=KDE WAYLAND_DISPLAY=wayland-test \
+    HOME="$work/kde" XDG_CONFIG_HOME="$work/kde/.config" XDG_DATA_HOME="$work/kde/.local/share" \
+    XDG_CACHE_HOME="$work/kde/.cache" XDG_STATE_HOME="$work/kde/.local/state" \
+    OMARCHY_TOOL_OMARCHY="$work/no-omarchy" OMARCHY_TOOL_OS_RELEASE="$work/kde/os-release" \
+    OMARCHY_TOOL_COMPOSE="$work/no-compose.yml" OMARCHY_TOOL_MENU_FILE="$work/kde/menu.jsonc" \
+    OMARCHY_TOOL_CONFIG_DIR="$work/kde/config" OMARCHY_TOOL_STATE_DIR="$work/kde/state" \
+    OMARCHY_TOOL_APPLICATIONS_DIR="$work/kde/apps" OMARCHY_TOOL_UDEV_RULES="$work/kde/webhid.rules" \
+    OMARCHY_TOOL_HYPR_DIR= "$@"
+}
 # Mirror the host's nmcli availability without contacting NetworkManager.
 arch_nmcli=false
 if PATH="/usr/bin:/bin" command -v nmcli >/dev/null 2>&1; then
@@ -33,7 +43,18 @@ if PATH="/usr/bin:/bin" command -v nmcli >/dev/null 2>&1; then
 fi
 
 # T1: platform and per-module availability.
-check "platform: plain Arch checkout" 'arch_run "$tool" status | jq -e ".platform == {omarchy: false, install: \"checkout\", distro: \"arch\", distroName: \"Arch Linux\", distroNotice: \"\"}" >/dev/null'
+check "platform: plain Arch checkout" 'arch_run "$tool" status | jq -e ".platform == {omarchy: false, install: \"checkout\", compositor: \"hyprland\", distro: \"arch\", distroName: \"Arch Linux\", distroNotice: \"\"}" >/dev/null'
+mkdir -p -- "$work/kde/.config/hypr"
+printf '%s\n' 'ID=fedora' 'PRETTY_NAME="Fedora Linux"' >"$work/kde/os-release"
+kde_hypr="$work/kde/.config/hypr"
+printf '%s\n' '-- existing GFA Tool rules' >"$kde_hypr/gfa-tool.lua"
+printf '%s\n' '{' '  "omarchy-tool": {"command": "omarchy-shell omarchy-tool toggle"},' '}' >"$work/kde/menu.jsonc"
+check "platform: Fedora KDE reports its compositor" \
+  'kde_run "$tool" status | jq -e ".platform | .compositor == \"kde\" and .distro == \"fedora\" and .omarchy == false" >/dev/null'
+check "platform: other desktops report the fallback" \
+  'kde_run env XDG_CURRENT_DESKTOP=GNOME "$tool" status | jq -e ".platform.compositor == \"other\"" >/dev/null'
+check "platform: KDE without Hyprland config writes a launcher and skips Hyprland files" \
+  'kde_run "$tool" integrations 2>"$work/kde/err" && [[ ! -s $work/kde/err && ! -e $kde_hypr/hyprland.lua ]] && grep -Fxq "Exec=\"$repo/bin/gfa-tool-app\"" "$work/kde/apps/gfa-tool.desktop" && grep -Fxq -- "-- existing GFA Tool rules" "$kde_hypr/gfa-tool.lua" && grep -Fq "omarchy-shell omarchy-tool toggle" "$work/kde/menu.jsonc"'
 check "platform: Omarchy keeps its own Windows manager" '"$tool" status | jq -e ".platform.omarchy and (.modules[\"windows-vm\"].available | not) and ([.modules | del(.[\"windows-vm\"]) | .[].available] | all)" >/dev/null'
 check "platform: an unavailable module refuses to enable" '! arch_run "$tool" windows-disks enable 2>"$work/arch-err" && grep -q "no está disponible" "$work/arch-err"'
 check "platform: an unavailable module can still be switched off" 'arch_run "$tool" windows-disks disable 2>/dev/null'
@@ -88,6 +109,14 @@ mkdir -p "$pkgtree" "$work/arch/apps"
 (cd -- "$repo" && git ls-files -z --cached --others --exclude-standard | xargs -0 cp --parents -a -t "$pkgtree" --)
 : >"$pkgtree/.packaged"
 pkgtool="$pkgtree/bin/gfa-tool"
+cat >"$work/arch-bin/kde-quickshell" <<'FAKE'
+#!/bin/bash
+printf '%s\n' "$*" >>"$KDE_QUICKSHELL_LOG"
+[[ $1 != ipc ]]
+FAKE
+chmod 700 -- "$work/arch-bin/kde-quickshell"
+check "platform: KDE opens standalone Quickshell without the Hyprland service" \
+  'kde_run env KDE_QUICKSHELL_LOG="$work/kde/quickshell.log" OMARCHY_TOOL_QUICKSHELL="$work/arch-bin/kde-quickshell" "$pkgtree/bin/gfa-tool-app" && diff -u <(printf "%s\n" "ipc -p $pkgtree call gfa-tool open" "-n -p $pkgtree") "$work/kde/quickshell.log"'
 printf '%s\n' '{"plugins":[{"id":"other"}],"bar":{"layout":{"left":[{"id":"io.github.gsus67.omarchy-tool"}]}}}' >"$work/arch/shell.json"
 cp "$work/arch/shell.json" "$work/arch-shell-original"
 check "package: status says package" 'arch_run "$pkgtool" status | jq -e ".platform.install == \"package\"" >/dev/null'
@@ -151,13 +180,16 @@ check "polkit: other pkexec errors pass through as they are" \
 check "polkit: the privileged command inherits the message locale" \
   '! arch_run env OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=locale LC_MESSAGES=es LANG=C "$tool" web-devices enable 2>"$work/arch-err" && grep -qx "pkexec locale: es" "$work/arch-err"'
 check "polkit: Omarchy reports the original message without starting an agent or retrying" \
-  ': >"$ARCH_AUTH_LOG"; ! arch_run env LC_ALL=es_ES.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]] && grep -Fxq "gfa-tool: Falta un agente de polkit: instala y arranca hyprpolkitagent" "$work/arch-err"'
+  ': >"$ARCH_AUTH_LOG"; ! arch_run env -u HYPRLAND_INSTANCE_SIGNATURE LC_ALL=es_ES.UTF-8 WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_OMARCHY="$OMARCHY_TOOL_OMARCHY" OMARCHY_TOOL_PRIV=pkexec "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]] && grep -Fxq "gfa-tool: Falta un agente de polkit: instala y arranca hyprpolkitagent" "$work/arch-err"'
 auth_retry_log=$(printf 'pkexec\nstart agent\npkexec')
 auth_success_log=$(printf '%s\nauthorized action' "$auth_retry_log")
-check "polkit: a graphical session without an agent starts it and retries once" \
-  ': >"$ARCH_AUTH_LOG"; arch_run env WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=recover "$tool" web-devices enable && [[ $(<"$ARCH_AUTH_LOG") == "$auth_success_log" ]]'
+check "polkit: a Wayland session with Hyprland config starts the missing agent without the signature" \
+  ': >"$ARCH_AUTH_LOG"; arch_run env -u HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=recover "$tool" web-devices enable && [[ $(<"$ARCH_AUTH_LOG") == "$auth_success_log" ]]'
 check "polkit: an agent that still cannot authenticate gives translated instructions after one retry" \
   ': >"$ARCH_AUTH_LOG"; ! arch_run env WAYLAND_DISPLAY=wayland-test LANG=C OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=tty "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == "$auth_retry_log" ]] && grep -Fq "No polkit agent is available" "$work/arch-err" && ! grep -Fq /dev/tty "$work/arch-err"'
+kde_run "$tool" web-devices add 1b1c:2b0d Keyboard >/dev/null 2>&1
+check "polkit: KDE reports a missing desktop agent without attempting to start Hyprland's" \
+  ': >"$ARCH_AUTH_LOG"; ! kde_run env LANG=C OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT=tty "$tool" web-devices enable 2>"$work/kde/err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]] && grep -Fq "No polkit agent is available" "$work/kde/err" && ! grep -Fq hyprpolkitagent "$work/kde/err"'
 for auth_result in refused command-failed; do
   check "polkit: $auth_result never starts another agent or retries" \
     ': >"$ARCH_AUTH_LOG"; ! arch_run env WAYLAND_DISPLAY=wayland-test OMARCHY_TOOL_PRIV=pkexec ARCH_TEST_AUTH_RESULT="$auth_result" "$tool" web-devices enable 2>"$work/arch-err" && [[ $(<"$ARCH_AUTH_LOG") == pkexec ]]'

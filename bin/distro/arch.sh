@@ -36,6 +36,12 @@ distro_package_ready() {
   fi
 }
 
+# Never known for certain here: distro_package_ready covers multilib, and
+# pacman names any other missing package itself.
+distro_package_missing() {
+  return 1
+}
+
 distro_package_install() {
   "${distro_install[@]}" "$(distro_package_name "$1")"
 }

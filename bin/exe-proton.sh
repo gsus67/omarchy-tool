@@ -11,20 +11,42 @@ source "$helper_dir/localize.sh"
 # shellcheck source=bin/system-package.sh
 source "$helper_dir/system-package.sh"
 case ${1:-} in
+  # umu-launcher and this distribution's 32-bit libraries (none on Arch) in one
+  # transaction; --libraries leaves umu-launcher out.
   install)
-    (($# == 1)) || exit 1
-    if ! distro_package_installed umu-launcher; then
+    [[ $# == 1 || ( $# == 2 && $2 == --libraries ) ]] || exit 1
+    packages=()
+    if (($# == 1)) && ! distro_package_installed umu-launcher; then
       distro_require exe-proton
       if ! reason=$(distro_package_ready umu-launcher); then
         printf 'exe-proton: %s\n' "$(tool_text "$reason")" >&2
         exit 1
       fi
-      system_package_install umu-launcher
+      packages+=(umu-launcher)
     fi
+    for library in "${distro_proton_libraries[@]}"; do
+      "${distro_owned_query[@]}" "$library" >/dev/null 2>&1 || packages+=("$library")
+    done
+    if ((${#packages[@]} > 0)); then system_package_install "${packages[@]}"; fi
     ;;
+  # --owned is umu-launcher; each library is named by --library=. Only this
+  # distribution's list is ever removed, whatever the caller asks for.
   remove)
-    [[ $# == 2 && $2 == --owned ]] || exit 1
-    system_package_remove umu-launcher
+    (($# > 1)) || exit 1
+    shift
+    packages=()
+    for flag in "$@"; do
+      case $flag in
+        --owned) packages+=(umu-launcher) ;;
+        --library=*)
+          for library in "${distro_proton_libraries[@]}"; do
+            if [[ $library == "${flag#*=}" ]]; then packages+=("$library"); fi
+          done
+          ;;
+        *) exit 1 ;;
+      esac
+    done
+    if ((${#packages[@]} > 0)); then system_package_remove "${packages[@]}"; fi
     ;;
   *) exit 1 ;;
 esac

@@ -1,11 +1,26 @@
 # shellcheck shell=bash
-# Where gfa-tool runs: Omarchy or plain Arch with Hyprland, and how this
-# tree got there (Omarchy plugin, system package or a plain checkout).
-# Sourced by bin/gfa-tool.
+# Desktop session, Omarchy availability and installation type.
+# Sourced by bin/gfa-tool and bin/gfa-tool-app.
 
 # Omarchy is there while its `omarchy` command is.
 platform_omarchy() {
   command -v "${OMARCHY_TOOL_OMARCHY:-omarchy}" >/dev/null 2>&1
+}
+
+platform_hyprland() {
+  [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]
+}
+
+platform_compositor() {
+  if platform_hyprland; then
+    echo hyprland
+    return
+  fi
+  local desktop=${XDG_CURRENT_DESKTOP:-}
+  case ":${desktop,,}:" in
+    *:kde:*) echo kde ;;
+    *) echo other ;;
+  esac
 }
 
 # plugin: under Omarchy's plugin folder. package: a tree staged by

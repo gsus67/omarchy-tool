@@ -113,7 +113,8 @@ jobs:
       - name: Install it and ask for its status
         run: |
           pacman -U --noconfirm packaging/*.pkg.tar.zst
-          runuser -u builder -- env HOME=/home/builder omarchy-tool status | jq -e '.platform == {omarchy: false, install: "package"}'
+          runuser -u builder -- env -u HYPRLAND_INSTANCE_SIGNATURE -u XDG_CURRENT_DESKTOP HOME=/home/builder omarchy-tool status |
+            jq -e '.platform == {omarchy: false, install: "package", compositor: "other", distro: "arch", distroName: "Arch Linux", distroNotice: ""}'
       - name: Remove it and leave no tree behind
         run: |
           pacman -R --noconfirm omarchy-tool

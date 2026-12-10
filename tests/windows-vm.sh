@@ -329,7 +329,8 @@ rm "$work/container"
 
 # Start with no protected helpers, even if the failed prepare installed them.
 rm -rf -- "$OMARCHY_TOOL_SYSTEM_DIR"
-env -u XDG_CONFIG_HOME WAYLAND_DISPLAY=wayland-test VM_TEST_AUTH_RECOVERY=1 "$tool" windows-vm install 4 2 64
+env -u XDG_CONFIG_HOME WAYLAND_DISPLAY=wayland-test HYPRLAND_INSTANCE_SIGNATURE=hypr-test \
+  VM_TEST_AUTH_RECOVERY=1 "$tool" windows-vm install 4 2 64
 diff -u <(printf '%s\n' write-compose 'start agent' write-compose) "$work/auth"
 desktop="$OMARCHY_TOOL_APPLICATIONS_DIR/omarchy-tool-windows.desktop"
 icon="$XDG_DATA_HOME/icons/hicolor/scalable/apps/omarchy-tool-windows.svg"

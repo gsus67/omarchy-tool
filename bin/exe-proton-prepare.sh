@@ -5,6 +5,8 @@ helper_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=/dev/null
 source "$helper_dir/../i18n.sh"
 export WINEPREFIX=$1 GAMEID=umu-default PROTONPATH=GE-Proton
+# Without a package, the module puts umu-run here. Last, so a package wins.
+export PATH="$PATH:$HOME/.local/bin"
 # Record only new GE-Proton versions, including a completed download followed
 # by a failed wineboot. Never include the Wine prefix in this inventory.
 record_downloads() {

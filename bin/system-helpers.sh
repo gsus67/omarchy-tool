@@ -78,15 +78,21 @@ system_mark_package() (
   mv -fT -- "$scratch/owned" "$marker"
 )
 
-# system_install_reports <report> <marker>: passes a helper's output on and
-# marks the package as owned when the helper reports it. It outlives a signal
-# or a closed stdout, so a package already installed is never left unrecorded.
+# system_install_reports <marker> <package> [<marker> <package>]...: passes a
+# helper's output on and marks each package as owned when the helper reports it.
+# It outlives a signal or a closed stdout, so a package already installed is
+# never left unrecorded.
 system_install_reports() {
   local line failed=0
+  local -A markers=()
   trap '' HUP INT TERM PIPE
+  while (($# > 1)); do
+    markers["$DISTRO_INSTALLED_REPORT $2"]=$1
+    shift 2
+  done
   while IFS= read -r line || [[ -n $line ]]; do
-    if [[ $line == "$1" ]]; then
-      system_mark_package "$2" || failed=1
+    if [[ -n $line && -n ${markers["$line"]:-} ]]; then
+      system_mark_package "${markers["$line"]}" || failed=1
     else
       printf '%s\n' "$line" 2>/dev/null || :
     fi
@@ -94,14 +100,20 @@ system_install_reports() {
   return "$failed"
 }
 
-# system_run_install <marker> <package> <action> [arguments]: system_run for an
-# action that may install <package>. Only the helper's own report creates the
-# marker: the package being there afterwards does not say who installed it.
-# system_run stays in this shell because it sets PRIVILEGED_ERROR.
+# system_run_install <marker> <package> [<marker> <package>]... -- <action>
+# [arguments]: system_run for an action that may install those packages. Only
+# the helper's own report creates a marker: the package being there afterwards
+# does not say who installed it. system_run stays in this shell because it sets
+# PRIVILEGED_ERROR.
 system_run_install() {
-  local marker=$1 report="$DISTRO_INSTALLED_REPORT $2" out reader status=0
-  shift 2
-  exec {out}> >(system_install_reports "$report" "$marker")
+  local out reader status=0
+  local -a owned=()
+  while [[ $1 != -- ]]; do
+    owned+=("$1" "$2")
+    shift 2
+  done
+  shift
+  exec {out}> >(system_install_reports "${owned[@]}")
   reader=$!
   system_run "$@" >&"$out" || status=$?
   exec {out}>&-

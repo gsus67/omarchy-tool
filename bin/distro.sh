@@ -12,10 +12,18 @@
 #   distro_package_name <name>      this distribution's name for a package
 #   distro_package_ready <name>     whether the repositories can install it;
 #                                   prints the reason (a message key) if not
+#   distro_package_missing <name>   exit 0 only when it is certain that no
+#                                   enabled repository has it; may use the
+#                                   network, and needs no privileges
 #   distro_package_install <name>   installs it; returns DISTRO_NOT_IN_REPOS
-#                                   when no enabled repository has it
+#                                   when no enabled repository has it. Fedora
+#                                   takes several names, in one transaction
 #   distro_package_remove <name>    removes it, keeping it when another
-#                                   package depends on it
+#                                   package depends on it. Fedora takes
+#                                   several names
+#   distro_proton_libraries=(...)   32-bit packages Windows games need that the
+#                                   exe-proton module installs; none unless
+#                                   the file sets it (only Fedora does)
 #   distro_ssh_package              the package with the SSH server
 #   distro_ssh_unit                 the SSH server's systemd unit
 #   distro_firewalls=(...)          firewalls the SSH port may be opened in
@@ -114,8 +122,11 @@ distro_load() {
   # shellcheck disable=SC2034 # Read by the files that source this one.
   distro_query=(false) distro_owned_query=(false) distro_install=(false) distro_remove=(false)
   distro_ssh_package=openssh distro_ssh_unit=sshd.service distro_firewalls=()
+  # shellcheck disable=SC2034 # Read by the exe-proton module and its helper.
+  distro_proton_libraries=()
   distro_package_name() { printf '%s\n' "$1"; }
   distro_package_ready() { printf '%s\n' "$DISTRO_UNSUPPORTED"; return 1; }
+  distro_package_missing() { return 1; }
   distro_package_install() { return 1; }
   distro_package_remove() { return 0; }
   distro_supported || return 0

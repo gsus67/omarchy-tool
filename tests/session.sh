@@ -130,6 +130,15 @@ cat >"$window_test/lifecycle.inc" <<'EOF'
       repeat: true
       interval: 200
       onTriggered: {
+        if (scenario === "kde") {
+          if (root.status.platform && root.translations.en) {
+            console.log("KDE_WINDOW " + panelWindow.width + "x" + panelWindow.height
+              + " visible=" + panelWindow.visible)
+            console.log("KDE_NOTICE " + compositorNotice.visible + " " + compositorNotice.text)
+            root.close()
+          }
+          return
+        }
         if (scenario === "pages") {
           if (step > 0) {
             var page = pages[step - 1]
@@ -185,7 +194,10 @@ sed -e "/id: panelWindow/r $window_test/lifecycle.inc" \
 cat >"$window_test/bin/gfa-tool" <<'EOF'
 #!/bin/bash
 case $1 in
-  status) printf '%s\n' '{"modules":{"disk-tiles":{"enabled":false},"windows-vm":{"available":true,"installed":true,"running":true}}}' ;;
+  status)
+    compositor=hyprland
+    [[ ${XDG_CURRENT_DESKTOP:-} == KDE && -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && compositor=kde
+    printf '{"platform":{"compositor":"%s"},"modules":{"disk-tiles":{"enabled":false},"windows-vm":{"available":true,"installed":true,"running":true}}}\n' "$compositor" ;;
   stderr-ok) echo 'Vacuuming done' >&2 ;;
   stderr-fail) echo 'gfa-tool: Permission denied' >&2; exit 1 ;;
   cleanup) echo '{"categories":[]}' ;;
@@ -207,7 +219,9 @@ chmod +x "$window_test/bin/gfa-tool"
 export WINDOW_TEST_LOG="$session_test/actions.log" WINDOW_RELEASE="$session_test/window-release"
 window_log="$session_test/window.log"
 window_start() {
-  WINDOW_TEST_SCENARIO=$1 "${app_env[@]}" /usr/bin/quickshell -p "${2:-$window_test}" >"$window_log" 2>&1 &
+  local scenario=$1 config=$2
+  shift 2
+  env "$@" WINDOW_TEST_SCENARIO="$scenario" "${app_env[@]}" /usr/bin/quickshell -p "$config" >"$window_log" 2>&1 &
   app_pid=$!
 }
 window_exited() {
@@ -230,7 +244,13 @@ window_pages_loaded() {
   cat "$window_log"
   return 1
 }
-window_start pages
+window_start kde "$window_test" -u HYPRLAND_INSTANCE_SIGNATURE XDG_CURRENT_DESKTOP=KDE LC_ALL=C
+check "KDE shows a 560x720 window and the translated compositor notice" \
+  'if window_exited && grep -qF "KDE_WINDOW 560x720 visible=true" "$window_log" &&
+    grep -qF "KDE_NOTICE true Hyprland keyboard shortcuts and window rules are disabled." "$window_log"; then true; else cat "$window_log"; false; fi'
+window_stop
+
+window_start pages "$window_test"
 check "the window instantiates every module page" 'window_pages_loaded'
 window_stop
 
@@ -268,11 +288,11 @@ EOF
   window_stop
 fi
 
-window_start stderr
+window_start stderr "$window_test"
 check "the window displays stderr only for a failed action" \
   'if window_exited && grep -qF '\''STDERR_PROBE success=""'\'' "$window_log" && grep -qF '\''STDERR_PROBE failure="Permission denied"'\'' "$window_log"; then true; else cat "$window_log"; false; fi'
 window_stop
-window_start rdp
+window_start rdp "$window_test"
 check "the Windows VM form sends the RDP password on stdin" \
   'wait_for "$WINDOW_TEST_LOG" "rdp stdin verified"'
 check "closing the panel keeps the RDP session alive" \
@@ -282,7 +302,7 @@ check "the closed panel exits when RDP ends" 'window_exited'
 window_stop
 for close_method in toggle escape compositorClose; do
   rm -f -- "$WINDOW_TEST_LOG" "$WINDOW_RELEASE"
-  window_start "$close_method"
+  window_start "$close_method" "$window_test"
   check "$close_method hides the window while leaving its action alive" \
     'wait_for "$window_log" "WINDOW_PROBE busy=true visible=false" && grep -qx started "$WINDOW_TEST_LOG" && kill -0 "$app_pid"'
   touch -- "$WINDOW_RELEASE"
@@ -290,7 +310,7 @@ for close_method in toggle escape compositorClose; do
     'if window_exited && [[ $(cat "$WINDOW_TEST_LOG") == $'\''started\nfinished\nfirst-followup\nlast-followup'\'' ]]; then true; else cat "$WINDOW_TEST_LOG" "$window_log"; false; fi'
   window_stop
 done
-window_start idle
+window_start idle "$window_test"
 check "the compositor close signal exits an idle window" \
   'wait_for "$window_log" "WINDOW_PROBE busy=false visible=false" && window_exited'
 window_stop

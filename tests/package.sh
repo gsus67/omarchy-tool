@@ -87,7 +87,7 @@ check "package: desktop entry and license are installed" \
 check "package: includes the Windows desktop icon" \
   'cmp -- "$repo/windows/omarchy-tool-windows.svg" "$pkgshare/windows/omarchy-tool-windows.svg"'
 check "package: status through /usr/bin says package" \
-  'arch_run "$pkgroot/usr/bin/gfa-tool" status | jq -e ".platform == {omarchy: false, install: \"package\", distro: \"arch\", distroName: \"Arch Linux\", distroNotice: \"\"}" >/dev/null'
+  'arch_run "$pkgroot/usr/bin/gfa-tool" status | jq -e ".platform == {omarchy: false, install: \"package\", compositor: \"hyprland\", distro: \"arch\", distroName: \"Arch Linux\", distroNotice: \"\"}" >/dev/null'
 
 if [[ -x /usr/bin/quickshell ]]; then
 pkg_log="$work/package-load.log"
@@ -113,7 +113,7 @@ check "package: PKGBUILD version follows the manifest" \
   '[[ -n $pkgbuild_ver && $pkgbuild_ver == $(jq -r .version "$repo/manifest.json") ]]'
 check "package: PKGBUILD declares what the tool needs" \
   'bash -c '\''source "$1" && [[ $arch == any ]] || exit 1
-    for dep in quickshell jq polkit hyprland hyprpolkitagent glib2 chromium nautilus nautilus-python gtk4 libadwaita xdg-utils libnotify pacman-contrib gnome-keyring libsecret; do
+    for dep in quickshell jq polkit glib2 chromium nautilus nautilus-python gtk4 libadwaita xdg-utils libnotify pacman-contrib gnome-keyring libsecret; do
       [[ " ${depends[*]} " == *" $dep "* ]] || exit 1
     done'\'' _ "$repo/packaging/PKGBUILD"'
 check "package: ships Windows VM helpers, page and optional packages" \
