@@ -138,6 +138,10 @@ bin/gfa-tool integrations   # añade la entrada al lanzador
 bin/gfa-tool-app            # abre la ventana
 ```
 
+En Fedora KDE (Plasma) la ventana debería abrirse como una ventana normal de
+Quickshell, porque solo se omiten las partes propias de Hyprland, pero no está
+probado: el compositor soportado sigue siendo Hyprland.
+
 Mientras el trabajo de Fedora no esté en `main`, clona la rama que lo incluye:
 `git clone -b feat/fedora-exe-proton-45 ...`. GFA Tool lee `/etc/os-release` una vez y muestra la distribución junto al título.
 En Fedora y sus derivadas instala paquetes con `dnf` y los consulta y quita con
